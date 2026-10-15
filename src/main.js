@@ -1,0 +1,3198 @@
+import './style.css';
+import { audioEngine } from './audioEngine.js';
+import { initDB, saveAudioBlob, getAudioBlob, deleteAudioBlob, saveInstrumentalBlob, getInstrumentalBlob, deleteInstrumentalBlob } from './db.js';
+import {
+  generateFanfareBlob,
+  generateUpbeatBlob,
+  generateApplauseBlob,
+  generateChimeBlob,
+  generateAmbientBlob
+} from './synthDemo.js';
+import {
+  initTrimmer,
+  openTrimmer,
+  handleTrimmerKeydown,
+  isTrimmerOpen
+} from './trimmer.js';
+import {
+  saveSetToXAS,
+  openSetFromXAS,
+  promptOpenXASFile,
+  showToast
+} from './projectFiles.js';
+import {
+  translations,
+  setLanguage,
+  getLanguage,
+  t
+} from './i18n.js';
+
+// Physical Keyboard Matrix Rows (Up to 10 sounds per row)
+export const ROW_HOTKEYS = [
+  // Hàng 1 (Phím số): 10 keys
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+  // Hàng 2 (Phím chữ Q->P): 10 keys
+  ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+  // Hàng 3 (Phím chữ A->L, ;): 10 keys
+  ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';'],
+  // Hàng 4 (Phím chữ Z->M, /): 10 keys
+  ['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/']
+];
+
+export function getRowMeta(r) {
+  const metaList = [
+    { name: t('row1Title'), desc: t('row1Desc'), keys: ROW_HOTKEYS[0] },
+    { name: t('row2Title'), desc: t('row2Desc'), keys: ROW_HOTKEYS[1] },
+    { name: t('row3Title'), desc: t('row3Desc'), keys: ROW_HOTKEYS[2] },
+    { name: t('row4Title'), desc: t('row4Desc'), keys: ROW_HOTKEYS[3] }
+  ];
+  return metaList[r] || metaList[0];
+}
+
+export const ROW_META = [
+  { name: 'HÀNG 1', desc: 'Phím số 1 → 0', keys: ROW_HOTKEYS[0] },
+  { name: 'HÀNG 2', desc: 'Phím chữ Q → P', keys: ROW_HOTKEYS[1] },
+  { name: 'HÀNG 3', desc: 'Phím chữ A → L', keys: ROW_HOTKEYS[2] },
+  { name: 'HÀNG 4', desc: 'Phím chữ Z → M', keys: ROW_HOTKEYS[3] }
+];
+
+// Stage Audio Color Palette Presets
+export const COLOR_PRESETS = [
+  { id: 'purple', name: 'Tím / Purple', hex: '#8B5CF6', waveLight: '#C4B5FD' },
+  { id: 'blue',   name: 'Xanh dương / Blue', hex: '#3B82F6', waveLight: '#93C5FD' },
+  { id: 'cyan',   name: 'Xanh ngọc / Cyan', hex: '#06B6D4', waveLight: '#67E8F9' },
+  { id: 'emerald',name: 'Xanh lá / Green', hex: '#10B981', waveLight: '#6EE7B7' },
+  { id: 'amber',  name: 'Vàng cam / Amber', hex: '#F59E0B', waveLight: '#FCD34D' },
+  { id: 'orange', name: 'Cam / Orange', hex: '#F97316', waveLight: '#FDBA74' },
+  { id: 'rose',   name: 'Đỏ hồng / Rose', hex: '#F43F5E', waveLight: '#FDA4AF' },
+  { id: 'red',    name: 'Đỏ / Red', hex: '#EF4444', waveLight: '#FCA5A5' },
+  { id: 'slate',  name: 'Xám chì / Slate', hex: '#64748B', waveLight: '#CBD5E1' }
+];
+
+export function getWaveColors(hex) {
+  const defaultHex = '#8B5CF6';
+  const targetHex = (hex || defaultHex).toLowerCase();
+  const match = COLOR_PRESETS.find(p => p.hex.toLowerCase() === targetHex);
+  if (match) return { main: match.hex, light: match.waveLight };
+  return { main: hex || defaultHex, light: hex || '#C4B5FD' };
+}
+
+function renderColorPalette(containerId, currentColor, onColorSelect) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.innerHTML = '';
+
+  const activeHex = (currentColor || '#8B5CF6').toLowerCase();
+
+  COLOR_PRESETS.forEach(preset => {
+    const swatch = document.createElement('div');
+    swatch.className = 'color-swatch' + (preset.hex.toLowerCase() === activeHex ? ' active' : '');
+    swatch.style.backgroundColor = preset.hex;
+    swatch.title = preset.name;
+    swatch.addEventListener('click', () => {
+      onColorSelect(preset.hex);
+    });
+    container.appendChild(swatch);
+  });
+
+  // Custom Color Input Wrap
+  const customWrap = document.createElement('div');
+  const isCustom = !COLOR_PRESETS.some(p => p.hex.toLowerCase() === activeHex);
+  customWrap.className = 'custom-color-picker-wrap' + (isCustom ? ' active' : '');
+  customWrap.title = t('customColorPickerTitle');
+
+  const colorInput = document.createElement('input');
+  colorInput.type = 'color';
+  colorInput.value = currentColor || '#8B5CF6';
+  colorInput.addEventListener('change', (e) => {
+    onColorSelect(e.target.value);
+  });
+
+  customWrap.appendChild(colorInput);
+  container.appendChild(customWrap);
+}
+
+const STORAGE_KEY = 'stagecue_data_v5';
+const USER_SETTINGS_KEY = 'stagecue_user_settings_v2';
+
+// Application State
+const state = {
+  sets: [],
+  activeSetId: null,
+  selectedSoundId: null,
+  selectedSoundIds: new Set(),
+  currentView: 'grid',       // 'grid' | 'list'
+  triggerMode: 'double',     // 'double' (default) | 'single'
+  theme: 'light',            // 'light' | 'dark'
+  language: 'vi',            // 'vi' | 'en'
+  searchFilter: '',
+  audioDeviceId: 'default'
+};
+
+// Tracking Drag & Drop & Top Scrubber
+let draggedSoundId = null;
+let targetRowForAdd = null;
+let isScrubbingTop = false;
+
+// =========================================================================
+// IN-APP CENTERED MODAL DIALOGS (REPLACING NATIVE BROWSER ALERT / CONFIRM / PROMPT)
+// =========================================================================
+
+let activeDialogResolve = null;
+
+export function openAppDialog({ type = 'alert', title = '', message = '', defaultValue = '', placeholder = '', confirmText = '', cancelText = '', danger = false, icon = 'ℹ️' }) {
+  return new Promise((resolve) => {
+    activeDialogResolve = resolve;
+
+    const overlay = document.getElementById('app-dialog-overlay');
+    const iconEl = document.getElementById('app-dialog-icon');
+    const iconWrap = document.getElementById('app-dialog-icon-wrap');
+    const titleEl = document.getElementById('app-dialog-title');
+    const messageEl = document.getElementById('app-dialog-message');
+    const inputWrap = document.getElementById('app-dialog-input-wrap');
+    const inputEl = document.getElementById('app-dialog-input');
+    const btnCancel = document.getElementById('app-dialog-btn-cancel');
+    const btnConfirm = document.getElementById('app-dialog-btn-confirm');
+
+    if (!overlay) return resolve(null);
+
+    if (iconEl) iconEl.textContent = icon;
+    if (iconWrap) iconWrap.classList.toggle('danger', !!danger);
+    if (titleEl) titleEl.textContent = title;
+    if (messageEl) messageEl.textContent = message;
+
+    if (type === 'prompt') {
+      if (inputWrap) inputWrap.style.display = 'block';
+      if (inputEl) {
+        inputEl.value = defaultValue || '';
+        inputEl.placeholder = placeholder || '';
+      }
+    } else {
+      if (inputWrap) inputWrap.style.display = 'none';
+    }
+
+    if (type === 'alert') {
+      if (btnCancel) btnCancel.style.display = 'none';
+    } else {
+      if (btnCancel) {
+        btnCancel.style.display = 'block';
+        btnCancel.textContent = cancelText || t('dialogCancel') || 'Hủy';
+      }
+    }
+
+    if (btnConfirm) {
+      btnConfirm.textContent = confirmText || (danger ? (t('dialogDelete') || 'Xóa') : (t('dialogConfirm') || 'Xác nhận'));
+      btnConfirm.classList.toggle('danger', !!danger);
+    }
+
+    overlay.style.display = 'flex';
+    requestAnimationFrame(() => {
+      overlay.classList.add('active');
+      if (type === 'prompt' && inputEl) {
+        inputEl.focus();
+        inputEl.select();
+      } else if (btnConfirm) {
+        btnConfirm.focus();
+      }
+    });
+  });
+}
+
+export function closeAppDialog(result) {
+  if (activeDialogResolve) {
+    const resolveFn = activeDialogResolve;
+    activeDialogResolve = null;
+    resolveFn(result);
+  }
+  const overlay = document.getElementById('app-dialog-overlay');
+  if (overlay) {
+    overlay.classList.remove('active');
+    setTimeout(() => {
+      overlay.style.display = 'none';
+    }, 120);
+  }
+}
+
+export function showAppConfirm({ title, message, confirmText, cancelText, danger = true, icon = '⚠️' }) {
+  return openAppDialog({
+    type: 'confirm',
+    title: title || (danger ? (state.language === 'en' ? 'Confirm Deletion' : 'Xác nhận xóa') : (state.language === 'en' ? 'Confirmation' : 'Xác nhận')),
+    message,
+    confirmText,
+    cancelText,
+    danger,
+    icon
+  });
+}
+
+export function showAppPrompt({ title, message, defaultValue = '', placeholder = '', confirmText, cancelText, icon = '📝' }) {
+  return openAppDialog({
+    type: 'prompt',
+    title,
+    message,
+    defaultValue,
+    placeholder,
+    confirmText,
+    cancelText,
+    danger: false,
+    icon
+  });
+}
+
+export function showAppAlert({ title, message, confirmText = 'OK', type = 'info', icon = 'ℹ️' }) {
+  return openAppDialog({
+    type: 'alert',
+    title: title || (state.language === 'en' ? 'Notification' : 'Thông báo'),
+    message,
+    confirmText,
+    danger: type === 'error',
+    icon: type === 'error' ? '❌' : (type === 'success' ? '✅' : icon)
+  });
+}
+
+window.showAppAlert = showAppAlert;
+window.showAppConfirm = showAppConfirm;
+window.showAppPrompt = showAppPrompt;
+
+// =========================================================================
+// INITIALIZATION & PERSISTENCE
+// =========================================================================
+
+async function initApp() {
+  try {
+    await initDB();
+  } catch (e) {
+    console.error('initDB error:', e);
+  }
+
+  try {
+    loadUserSettings();
+  } catch (e) {
+    console.error('loadUserSettings error:', e);
+  }
+
+  try {
+    loadStateFromStorage();
+  } catch (e) {
+    console.error('loadStateFromStorage error:', e);
+  }
+
+  try {
+    initTrimmer();
+  } catch (e) {
+    console.error('initTrimmer error:', e);
+  }
+
+  if (state.sets.length === 0) {
+    try {
+      await createDefaultSetWithDemoAudio();
+    } catch (e) {
+      console.error('createDefaultSet error:', e);
+    }
+  } else {
+    try {
+      await loadAudioBuffersForActiveSet();
+    } catch (e) {
+      console.error('loadAudioBuffers error:', e);
+    }
+  }
+
+  try {
+    setupEventListeners();
+  } catch (e) {
+    console.error('setupEventListeners error:', e);
+  }
+
+  try {
+    syncSettingsUI();
+  } catch (e) {
+    console.error('syncSettingsUI error:', e);
+  }
+
+  try {
+    renderAll();
+  } catch (e) {
+    console.error('renderAll error:', e);
+  }
+
+  try {
+    startRenderLoop();
+  } catch (e) {
+    console.error('startRenderLoop error:', e);
+  }
+}
+
+function loadUserSettings() {
+  const json = localStorage.getItem(USER_SETTINGS_KEY);
+  if (json) {
+    try {
+      const parsed = JSON.parse(json);
+      if (parsed.triggerMode) state.triggerMode = parsed.triggerMode;
+      if (parsed.currentView) state.currentView = parsed.currentView;
+      if (parsed.theme) state.theme = parsed.theme;
+      if (parsed.language) state.language = parsed.language;
+      if (parsed.audioDeviceId) {
+        state.audioDeviceId = parsed.audioDeviceId;
+        audioEngine.setOutputDevice(parsed.audioDeviceId);
+      }
+      if (parsed.masterVolume !== undefined) {
+        audioEngine.setMasterVolume(parsed.masterVolume);
+      }
+    } catch (e) {
+      console.warn('Failed to load user settings:', e);
+    }
+  }
+
+  applyTheme(state.theme);
+  applyLanguage(state.language);
+}
+
+function saveUserSettings() {
+  const currentVol = audioEngine.masterGain ? audioEngine.masterGain.gain.value : 1.0;
+  const payload = {
+    triggerMode: state.triggerMode,
+    currentView: state.currentView,
+    theme: state.theme,
+    language: state.language,
+    masterVolume: currentVol,
+    audioDeviceId: state.audioDeviceId || 'default'
+  };
+  localStorage.setItem(USER_SETTINGS_KEY, JSON.stringify(payload));
+}
+
+function getUserSettingsPayload() {
+  const currentVol = audioEngine.masterGain ? audioEngine.masterGain.gain.value : 1.0;
+  return {
+    triggerMode: state.triggerMode,
+    currentView: state.currentView,
+    theme: state.theme,
+    language: state.language,
+    masterVolume: currentVol,
+    audioDeviceId: state.audioDeviceId || 'default'
+  };
+}
+
+export function applyTheme(theme) {
+  state.theme = theme;
+  if (theme === 'dark') {
+    document.body.classList.add('dark-mode');
+  } else {
+    document.body.classList.remove('dark-mode');
+  }
+
+  const themeBtnText = document.getElementById('theme-btn-text');
+  const themeIcon = document.getElementById('theme-icon');
+  if (themeBtnText) {
+    themeBtnText.textContent = theme === 'dark' ? (state.language === 'en' ? 'Light Mode' : 'Chế độ Sáng') : (state.language === 'en' ? 'Dark Mode' : 'Chế độ Tối');
+  }
+  if (themeIcon) {
+    themeIcon.textContent = theme === 'dark' ? '☀' : '🌙';
+  }
+}
+
+export function applyLanguage(lang) {
+  state.language = lang;
+  setLanguage(lang);
+
+  // 1. Translate all static data-i18n text content
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.dataset.i18n;
+    const translated = t(key);
+    if (translated && translated !== key) {
+      el.textContent = translated;
+    }
+  });
+
+  // 2. Translate all placeholders
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const key = el.dataset.i18nPlaceholder;
+    const translated = t(key);
+    if (translated && translated !== key) {
+      el.placeholder = translated;
+    }
+  });
+
+  // 3. Language Menubar Item Text
+  const langBtnText = document.getElementById('lang-btn-text');
+  if (langBtnText) {
+    langBtnText.textContent = lang === 'vi' ? 'Ngôn ngữ: Tiếng Việt (VI)' : 'Language: English (EN)';
+  }
+
+  // 4. Theme Menubar Item Text
+  const themeBtnText = document.getElementById('theme-btn-text');
+  if (themeBtnText) {
+    themeBtnText.textContent = state.theme === 'dark' ? (lang === 'en' ? 'Light Mode' : 'Chế độ Sáng') : (lang === 'en' ? 'Dark Mode' : 'Chế độ Tối');
+  }
+
+  // 5. View Switcher Buttons
+  const btnG = document.getElementById('btn-view-grid');
+  const btnL = document.getElementById('btn-view-list');
+  if (btnG) btnG.textContent = lang === 'en' ? 'Grid' : 'Lưới (Grid)';
+  if (btnL) btnL.textContent = lang === 'en' ? 'List' : 'Danh sách (List)';
+
+  // 6. Notes placeholder in Set Inspector
+  const notesEl = document.getElementById('insp-set-notes');
+  if (notesEl) {
+    notesEl.placeholder = lang === 'en'
+      ? 'Enter stage cues, MC notes, run-of-show timeline...'
+      : 'Nhập ghi chú cho MC, thời điểm bấm nhạc, kịch bản chương trình...';
+  }
+
+  // 7. Dynamic Keyboard Shortcuts Legend
+  const legendTitle = document.getElementById('legend-title-text');
+  if (legendTitle) {
+    legendTitle.textContent = lang === 'en' ? 'ROW KEYBOARD SHORTCUTS GUIDE' : 'HƯỚNG DẪN PHÍM TẮT THEO HÀNG';
+  }
+  const legendUl = document.getElementById('legend-list-ul');
+  if (legendUl) {
+    if (lang === 'en') {
+      legendUl.innerHTML = `
+        <li><kbd>1</kbd> .. <kbd>0</kbd> : Row 1 (Up to 10 cues)</li>
+        <li><kbd>Q</kbd> .. <kbd>P</kbd> : Row 2 (Up to 10 cues)</li>
+        <li><kbd>A</kbd> .. <kbd>L</kbd> : Row 3 (Up to 10 cues)</li>
+        <li><kbd>Z</kbd> .. <kbd>M</kbd> : Row 4 (Up to 10 cues)</li>
+        <li><kbd>Space</kbd> : Pause / Resume All</li>
+        <li><kbd>Esc</kbd> : Stop All (Instant silence)</li>
+        <li><kbd>F</kbd> : Fade All (Smooth fade out)</li>
+        <li><kbd>⌘S</kbd> : Save .xas project file</li>
+        <li><kbd>Tab</kbd> : Switch Grid / List view</li>
+      `;
+    } else {
+      legendUl.innerHTML = `
+        <li><kbd>1</kbd> .. <kbd>0</kbd> : Hàng 1 (Tối đa 10 ô)</li>
+        <li><kbd>Q</kbd> .. <kbd>P</kbd> : Hàng 2 (Tối đa 10 ô)</li>
+        <li><kbd>A</kbd> .. <kbd>L</kbd> : Hàng 3 (Tối đa 10 ô)</li>
+        <li><kbd>Z</kbd> .. <kbd>M</kbd> : Hàng 4 (Tối đa 10 ô)</li>
+        <li><kbd>Space</kbd> : Tạm dừng / Tiếp tục tất cả</li>
+        <li><kbd>Esc</kbd> : Stop All (Cắt âm toàn bộ)</li>
+        <li><kbd>F</kbd> : Fade All (Nhỏ dần rồi tắt)</li>
+        <li><kbd>⌘S</kbd> : Lưu tệp .xas</li>
+        <li><kbd>Tab</kbd> : Đổi dạng Lưới / Danh sách</li>
+      `;
+    }
+  }
+
+  // 8. Re-render dynamic components
+  renderAll();
+}
+
+function loadStateFromStorage() {
+  let json = localStorage.getItem(STORAGE_KEY);
+  if (!json) {
+    json = localStorage.getItem('stagecue_data_v4');
+  }
+  if (json) {
+    try {
+      const parsed = JSON.parse(json);
+      state.sets = (parsed.sets || []).map(s => ({
+        ...s,
+        color: s.color || '#8B5CF6',
+        sounds: (s.sounds || []).map(snd => ({
+          ...snd,
+          color: snd.color || null
+        }))
+      }));
+      state.activeSetId = parsed.activeSetId || (state.sets[0] ? state.sets[0].id : null);
+      if (parsed.triggerMode) state.triggerMode = parsed.triggerMode;
+    } catch (e) {
+      console.error('Failed to parse localStorage data:', e);
+    }
+  }
+}
+
+function saveStateToStorage() {
+  const payload = {
+    sets: state.sets.map(s => ({
+      id: s.id,
+      name: s.name,
+      color: s.color || '#8B5CF6',
+      notes: s.notes,
+      savedFileName: s.savedFileName || null,
+      defaultPlayMode: s.defaultPlayMode || 'solo',
+      defaultFadeOut: s.defaultFadeOut || 1.5,
+      sounds: s.sounds.map(snd => ({
+        id: snd.id,
+        row: snd.row !== undefined ? snd.row : 0,
+        col: snd.col !== undefined ? snd.col : 0,
+        name: snd.name,
+        color: snd.color || null,
+        hotkey: snd.hotkey,
+        playMode: snd.playMode || 'solo',
+        fadeIn: snd.fadeIn || 0,
+        fadeOut: snd.fadeOut !== undefined ? snd.fadeOut : 1.5,
+        volume: snd.volume !== undefined ? snd.volume : 1.0,
+        loop: !!snd.loop,
+        duration: snd.duration || 0,
+        peaks: snd.peaks || []
+      }))
+    })),
+    activeSetId: state.activeSetId,
+    triggerMode: state.triggerMode
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+}
+
+async function loadAudioBuffersForActiveSet() {
+  const set = getActiveSet();
+  if (!set) return;
+
+  for (const sound of set.sounds) {
+    if (!audioEngine.getCachedAudio(sound.id)) {
+      try {
+        const blob = await getAudioBlob(sound.id);
+        if (blob) {
+          const arrayBuffer = await blob.arrayBuffer();
+          const decoded = await audioEngine.loadAudioBuffer(sound.id, arrayBuffer);
+          if (!sound.peaks || sound.peaks.length === 0) {
+            sound.peaks = decoded.peaks;
+          }
+          if (!sound.duration) {
+            sound.duration = decoded.duration;
+          }
+        }
+      } catch (err) {
+        console.warn(`Could not load audio blob for sound ${sound.name}:`, err);
+      }
+    }
+
+    // Load instrumental audio buffer if sound has been separated
+    if (!audioEngine.getCachedInstrumental(sound.id)) {
+      try {
+        const instBlob = await getInstrumentalBlob(sound.id);
+        if (instBlob) {
+          const arrayBuffer = await instBlob.arrayBuffer();
+          await audioEngine.loadInstrumentalBuffer(sound.id, arrayBuffer);
+          sound.hasInstrumental = true;
+        }
+      } catch (err) {
+        console.warn(`Could not load instrumental blob for ${sound.name}:`, err);
+      }
+    }
+  }
+}
+
+// =========================================================================
+// DEMO SOUNDS WITH ROWS PLACEMENT
+// =========================================================================
+
+async function createDefaultSetWithDemoAudio() {
+  const defaultSet = {
+    id: 'set_' + Date.now(),
+    name: 'CHƯƠNG TRÌNH KHAI MẠC',
+    color: '#8B5CF6',
+    notes: 'Kịch bản sân khấu:\n08:00 - Chuông báo ổn định hội trường (Phím 1)\n08:05 - Nhạc bước lên sân khấu (Phím 2)\n08:10 - Nhạc giới thiệu đại biểu (Phím 3)\n08:15 - Tiếng vỗ tay hoan nghênh (Phím Q - Hàng 2)\n08:20 - Nhạc nền nhẹ khi diễn văn (Phím W - Hàng 2)',
+    defaultPlayMode: 'solo',
+    defaultFadeOut: 1.5,
+    sounds: []
+  };
+
+  state.sets = [defaultSet];
+  state.activeSetId = defaultSet.id;
+
+  await addDemoSoundsToSet(defaultSet);
+  saveStateToStorage();
+}
+
+async function addDemoSoundsToSet(set) {
+  // Demonstration across Row 0 (keys 1, 2, 3) and Row 1 (keys Q, W)
+  const demoDefinitions = [
+    { name: '[1] Chuông báo bắt đầu sự kiện (Chime)', blob: generateChimeBlob(), row: 0, col: 0, mode: 'solo', fadeIn: 0, fadeOut: 1.0, color: '#3B82F6' },
+    { name: '[2] Nhạc bước lên sân khấu (Upbeat)', blob: generateUpbeatBlob(), row: 0, col: 1, mode: 'solo', fadeIn: 0.5, fadeOut: 1.5, color: '#10B981' },
+    { name: '[3] Nhạc giới thiệu đại biểu (Fanfare)', blob: generateFanfareBlob(), row: 0, col: 2, mode: 'solo', fadeIn: 0, fadeOut: 1.5, color: '#F59E0B' },
+    // Placed in Row 1 (Hàng 2: Q, W)
+    { name: '[Q] Tiếng vỗ tay hoan nghênh (Applause)', blob: generateApplauseBlob(), row: 1, col: 0, mode: 'overlap', fadeIn: 0, fadeOut: 2.0, color: '#F43F5E' },
+    { name: '[W] Nhạc nền êm dịu kịch bản (Soft Ambient)', blob: generateAmbientBlob(), row: 1, col: 1, mode: 'solo', fadeIn: 1.5, fadeOut: 2.5, loop: true, color: '#8B5CF6' }
+  ];
+
+  for (const item of demoDefinitions) {
+    const soundId = 'sound_' + Math.random().toString(36).substr(2, 9);
+    await saveAudioBlob(soundId, item.blob);
+
+    const arrayBuffer = await item.blob.arrayBuffer();
+    const decoded = await audioEngine.loadAudioBuffer(soundId, arrayBuffer);
+
+    set.sounds.push({
+      id: soundId,
+      row: item.row,
+      col: item.col,
+      name: item.name,
+      color: item.color,
+      hotkey: ROW_HOTKEYS[item.row][item.col] || '',
+      playMode: item.mode,
+      fadeIn: item.fadeIn,
+      fadeOut: item.fadeOut,
+      volume: 1.0,
+      loop: !!item.loop,
+      duration: decoded.duration,
+      peaks: decoded.peaks
+    });
+  }
+
+  reindexRowHotkeys(set);
+}
+
+/**
+ * Re-indexes hotkeys for each row:
+ * In Row 0: sounds get '1', '2', '3'... up to '0'
+ * In Row 1: sounds get 'Q', 'W', 'E'... up to 'P'
+ * In Row 2: sounds get 'A', 'S', 'D'... up to 'L'
+ * In Row 3: sounds get 'Z', 'X', 'C'... up to 'M'
+ */
+function reindexRowHotkeys(set) {
+  if (!set) return;
+  for (let r = 0; r < 4; r++) {
+    const rowSounds = set.sounds.filter(s => s.row === r).sort((a, b) => a.col - b.col);
+    rowSounds.forEach((sound, idx) => {
+      sound.col = idx;
+      sound.hotkey = ROW_HOTKEYS[r][idx] || '';
+    });
+  }
+}
+
+function moveSound(soundId, targetRow, targetSoundId = null, position = 'before') {
+  const set = getActiveSet();
+  if (!set) return;
+
+  const sound = set.sounds.find(s => s.id === soundId);
+  if (!sound) return;
+
+  const sourceRow = sound.row;
+  const isSameRow = sourceRow === targetRow;
+
+  // 1. Get other sounds in target row, sorted by col
+  const targetSounds = set.sounds
+    .filter(s => s.row === targetRow && s.id !== soundId)
+    .sort((a, b) => a.col - b.col);
+
+  // Check row capacity limit (max 10)
+  if (!isSameRow && targetSounds.length >= 10) {
+    if (window.showAppAlert) {
+      window.showAppAlert({
+        title: state.language === 'en' ? 'Row Full' : 'Hàng đã đầy',
+        message: state.language === 'en' ? 'Each row can contain up to 10 tracks.' : 'Mỗi hàng chỉ được chứa tối đa 10 bài hát.',
+        type: 'error'
+      });
+    }
+    return;
+  }
+
+  // 2. Determine insertion index
+  let insertIndex = targetSounds.length;
+
+  if (targetSoundId && typeof targetSoundId === 'string') {
+    const targetIdx = targetSounds.findIndex(s => s.id === targetSoundId);
+    if (targetIdx !== -1) {
+      insertIndex = position === 'after' ? targetIdx + 1 : targetIdx;
+    }
+  } else if (position === 'start') {
+    insertIndex = 0;
+  } else if (position === 'end') {
+    insertIndex = targetSounds.length;
+  } else if (typeof targetSoundId === 'number') {
+    insertIndex = targetSoundId;
+  }
+
+  if (insertIndex < 0) insertIndex = 0;
+  if (insertIndex > targetSounds.length) insertIndex = targetSounds.length;
+
+  // 3. Update row
+  sound.row = targetRow;
+
+  // 4. Insert sound at target position
+  targetSounds.splice(insertIndex, 0, sound);
+  targetSounds.forEach((s, idx) => {
+    s.col = idx;
+  });
+
+  // 5. If moved from another row, re-index source row cols
+  if (!isSameRow) {
+    const sourceSounds = set.sounds
+      .filter(s => s.row === sourceRow && s.id !== soundId)
+      .sort((a, b) => a.col - b.col);
+    sourceSounds.forEach((s, idx) => {
+      s.col = idx;
+    });
+  }
+
+  // 6. Recalculate hotkeys, persist and re-render
+  reindexRowHotkeys(set);
+  saveStateToStorage();
+  renderCuesStage();
+  renderInspector();
+}
+
+function moveSoundToRowAndIndex(soundId, targetRow, targetCol) {
+  moveSound(soundId, targetRow, targetCol, 'before');
+}
+
+
+// =========================================================================
+// HELPERS
+// =========================================================================
+
+function getActiveSet() {
+  return state.sets.find(s => s.id === state.activeSetId) || null;
+}
+
+function getSelectedSounds() {
+  const set = getActiveSet();
+  if (!set) return [];
+  if (!state.selectedSoundIds || state.selectedSoundIds.size === 0) {
+    if (state.selectedSoundId) {
+      const s = set.sounds.find(snd => snd.id === state.selectedSoundId);
+      return s ? [s] : [];
+    }
+    return [];
+  }
+  return set.sounds.filter(snd => state.selectedSoundIds.has(snd.id));
+}
+
+function getSelectedSound() {
+  const sounds = getSelectedSounds();
+  return sounds.length > 0 ? sounds[0] : null;
+}
+
+function selectSound(soundId, isMulti = false) {
+  if (!state.selectedSoundIds) state.selectedSoundIds = new Set();
+
+  if (isMulti) {
+    // If previously there was a single selection stored only in state.selectedSoundId, ensure it's in the set
+    if (state.selectedSoundIds.size === 0 && state.selectedSoundId && state.selectedSoundId !== soundId) {
+      state.selectedSoundIds.add(state.selectedSoundId);
+    }
+
+    if (state.selectedSoundIds.has(soundId)) {
+      state.selectedSoundIds.delete(soundId);
+      state.selectedSoundId = state.selectedSoundIds.size > 0 ? Array.from(state.selectedSoundIds).pop() : null;
+    } else {
+      state.selectedSoundIds.add(soundId);
+      state.selectedSoundId = soundId;
+    }
+  } else {
+    state.selectedSoundIds.clear();
+    if (soundId) {
+      state.selectedSoundIds.add(soundId);
+      state.selectedSoundId = soundId;
+    } else {
+      state.selectedSoundId = null;
+    }
+  }
+
+  highlightSelectedTiles();
+  renderInspector();
+  renderTopPlayerBar();
+}
+
+function clearSoundSelection() {
+  if (state.selectedSoundIds) state.selectedSoundIds.clear();
+  state.selectedSoundId = null;
+  highlightSelectedTiles();
+  renderInspector();
+  renderTopPlayerBar();
+}
+
+function highlightSelectedTiles() {
+  const setIds = state.selectedSoundIds || new Set();
+  document.querySelectorAll('.sound-tile').forEach(t => {
+    t.classList.toggle('selected', setIds.has(t.dataset.soundId));
+  });
+  document.querySelectorAll('.cues-table tbody tr').forEach(tr => {
+    tr.classList.toggle('selected', setIds.has(tr.dataset.soundId));
+  });
+}
+
+function highlightSelectedTile(soundId) {
+  highlightSelectedTiles();
+}
+
+async function deleteSelectedSounds() {
+  const selectedSounds = getSelectedSounds();
+  const set = getActiveSet();
+  if (!set || selectedSounds.length === 0) return;
+
+  let confirmOk = false;
+  if (selectedSounds.length === 1) {
+    const sound = selectedSounds[0];
+    confirmOk = await showAppConfirm({
+      title: state.language === 'en' ? 'Delete Track' : 'Xác nhận xóa bài hát',
+      message: t('confirmDeleteSound', { name: sound.name }),
+      confirmText: state.language === 'en' ? 'Delete Track' : 'Xóa bài này',
+      cancelText: t('dialogCancel') || 'Hủy',
+      danger: true,
+      icon: '🗑️'
+    });
+  } else {
+    confirmOk = await showAppConfirm({
+      title: state.language === 'en' ? 'Delete Multiple Tracks' : 'Xác nhận xóa nhiều bài',
+      message: state.language === 'en'
+        ? `Are you sure you want to delete ${selectedSounds.length} selected tracks?`
+        : `Bạn có chắc chắn muốn xóa ${selectedSounds.length} bài hát đang chọn không?`,
+      confirmText: state.language === 'en' ? `Delete ${selectedSounds.length} Tracks` : `Xóa ${selectedSounds.length} bài này`,
+      cancelText: t('dialogCancel') || 'Hủy',
+      danger: true,
+      icon: '🗑️'
+    });
+  }
+
+  if (confirmOk) {
+    for (const sound of selectedSounds) {
+      try {
+        audioEngine.stop(sound.id, 0);
+      } catch (err) {
+        console.warn('Error stopping sound before deletion:', err);
+      }
+      try {
+        await deleteAudioBlob(sound.id);
+      } catch (err) {
+        console.warn('Error deleting audio blob:', err);
+      }
+      try {
+        await deleteInstrumentalBlob(sound.id);
+      } catch (err) {
+        console.warn('Error deleting instrumental blob:', err);
+      }
+      try {
+        audioEngine.removeCachedAudio(sound.id);
+        audioEngine.removeCachedInstrumental(sound.id);
+      } catch (err) {
+        console.warn('Error removing cached audio:', err);
+      }
+      set.sounds = set.sounds.filter(s => s.id !== sound.id);
+    }
+    reindexRowHotkeys(set);
+    clearSoundSelection();
+    saveStateToStorage();
+    renderAll();
+  }
+}
+
+function formatTime(seconds) {
+  if (!seconds || isNaN(seconds) || seconds < 0) seconds = 0;
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  const ms = Math.floor((seconds % 1) * 10);
+  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}.${ms}`;
+}
+
+function syncSettingsUI() {
+  const checkDouble = document.getElementById('check-trigger-double');
+  const checkSingle = document.getElementById('check-trigger-single');
+  if (checkDouble) checkDouble.textContent = state.triggerMode === 'double' ? '✓' : '';
+  if (checkSingle) checkSingle.textContent = state.triggerMode === 'single' ? '✓' : '';
+
+  const masterSlider = document.getElementById('master-volume-slider');
+  const masterPercent = document.getElementById('master-volume-percent');
+  const currentVol = audioEngine.masterGain ? audioEngine.masterGain.gain.value : 1.0;
+  if (masterSlider) masterSlider.value = currentVol;
+  if (masterPercent) masterPercent.textContent = Math.round(currentVol * 100) + '%';
+
+  const btnGrid = document.getElementById('btn-view-grid');
+  const btnList = document.getElementById('btn-view-list');
+  if (btnGrid) btnGrid.classList.toggle('active', state.currentView === 'grid');
+  if (btnList) btnList.classList.toggle('active', state.currentView === 'list');
+}
+
+// =========================================================================
+// RENDERING
+// =========================================================================
+
+function renderAll() {
+  renderHeader();
+  renderSetsList();
+  renderCuesStage();
+  renderInspector();
+}
+
+function getActiveOrSelectedSound() {
+  const set = getActiveSet();
+  if (!set || !set.sounds) return null;
+
+  // 1. Check if any sound in active set is currently playing
+  const playing = set.sounds.find(s => audioEngine.isPlaying(s.id));
+  if (playing) return playing;
+
+  // 2. Check if any sound is paused
+  const paused = set.sounds.find(s => audioEngine.isPaused(s.id));
+  if (paused) return paused;
+
+  // 3. Check selected sound(s)
+  const selected = getSelectedSound();
+  if (selected) return selected;
+
+  // 4. Default to first sound
+  return set.sounds.length > 0 ? set.sounds[0] : null;
+}
+
+function renderTopPlayerBar() {
+  const sound = getActiveOrSelectedSound();
+  const trackIndicator = document.getElementById('top-track-indicator');
+  const trackTitle = document.getElementById('top-track-title');
+  const trackBadge = document.getElementById('top-track-badge');
+  const btnPlay = document.getElementById('top-btn-play');
+  const btnLoop = document.getElementById('top-btn-loop');
+  const timeTotal = document.getElementById('top-time-total');
+  const timeCurrent = document.getElementById('top-time-current');
+  const seekFill = document.getElementById('top-seek-bar-fill');
+  const seekThumb = document.getElementById('top-seek-bar-thumb');
+
+  if (!sound) {
+    if (trackTitle) trackTitle.textContent = t('topPlayerNoTrack');
+    if (trackBadge) trackBadge.style.display = 'none';
+    if (trackIndicator) {
+      trackIndicator.style.backgroundColor = '#94A3B8';
+      trackIndicator.classList.remove('playing');
+    }
+    if (btnPlay) {
+      btnPlay.textContent = '▶';
+      btnPlay.classList.remove('active');
+    }
+    if (btnLoop) btnLoop.classList.remove('active');
+    if (timeTotal) timeTotal.textContent = '00:00.0';
+    if (timeCurrent && !isScrubbingTop) timeCurrent.textContent = '00:00.0';
+    if (seekFill && !isScrubbingTop) seekFill.style.width = '0%';
+    if (seekThumb && !isScrubbingTop) seekThumb.style.left = '0%';
+    return;
+  }
+
+  const isPlaying = audioEngine.isPlaying(sound.id);
+  const isPaused = audioEngine.isPaused(sound.id);
+  const color = sound.color || '#8B5CF6';
+
+  if (trackTitle) {
+    trackTitle.textContent = sound.name;
+    trackTitle.title = sound.name;
+  }
+
+  if (trackIndicator) {
+    trackIndicator.style.backgroundColor = color;
+    trackIndicator.classList.toggle('playing', isPlaying);
+  }
+
+  if (trackBadge) {
+    trackBadge.style.display = 'inline-block';
+    trackBadge.textContent = sound.playMode === 'solo' ? 'SOLO' :
+                             sound.playMode === 'overlap' ? 'OVERLAP' : 'NEXT';
+    trackBadge.className = `top-track-badge ${sound.playMode || 'solo'}`;
+  }
+
+  if (btnPlay) {
+    btnPlay.textContent = isPlaying ? '⏹' : '▶';
+    btnPlay.classList.toggle('active', isPlaying);
+    btnPlay.title = isPlaying ? t('stopAll') : t('btnPlay');
+  }
+
+  if (btnLoop) {
+    btnLoop.classList.toggle('active', !!sound.loop);
+  }
+
+  const duration = sound.duration || audioEngine.getSoundDuration(sound.id) || 0;
+  if (timeTotal) timeTotal.textContent = formatTime(duration);
+
+  if (!isScrubbingTop) {
+    let current = 0;
+    if (isPlaying || isPaused) {
+      current = audioEngine.getPlaybackTime(sound.id);
+    } else {
+      current = audioEngine.getPendingOffset(sound.id) || 0;
+    }
+    if (timeCurrent) timeCurrent.textContent = formatTime(current);
+    const percent = duration > 0 ? Math.min(100, Math.max(0, (current / duration) * 100)) : 0;
+    if (seekFill) {
+      seekFill.style.width = `${percent}%`;
+      seekFill.style.background = `linear-gradient(90deg, ${color}, #06B6D4)`;
+    }
+    if (seekThumb) seekThumb.style.left = `${percent}%`;
+  }
+}
+
+function renderHeader() {
+  const set = getActiveSet();
+  const label = document.getElementById('current-set-label');
+  const dot = document.getElementById('current-set-dot');
+  const pill = document.getElementById('current-set-pill');
+  const saveBtn = document.getElementById('btn-save-xas');
+
+  if (set) {
+    const setColor = set.color || '#8B5CF6';
+    if (dot) {
+      dot.style.backgroundColor = setColor;
+      dot.style.boxShadow = `0 0 10px ${setColor}`;
+    }
+    if (pill) {
+      pill.style.background = `${setColor}18`;
+    }
+    if (label) {
+      label.textContent = set.savedFileName ? `${set.name} [${set.savedFileName}]` : set.name;
+    }
+    if (saveBtn) {
+      if (set.savedFileName) {
+        saveBtn.title = state.language === 'en'
+          ? `Quick save to file ${set.savedFileName} (Shortcut: ⌘S)`
+          : `Lưu nhanh vào tệp ${set.savedFileName} (Phím tắt: ⌘S)`;
+      } else {
+        saveBtn.title = t('saveXasTitle');
+      }
+    }
+  } else {
+    if (label) label.textContent = t('noSetSelected');
+    if (dot) dot.style.backgroundColor = '#94A3B8';
+    if (pill) pill.style.background = 'rgba(0, 0, 0, 0.05)';
+  }
+
+  renderTopPlayerBar();
+}
+
+function renderSetsList() {
+  const listEl = document.getElementById('sets-list');
+  listEl.innerHTML = '';
+
+  const filter = state.searchFilter.toLowerCase();
+  const filteredSets = state.sets.filter(s => s.name.toLowerCase().includes(filter));
+
+  filteredSets.forEach((s) => {
+    const li = document.createElement('li');
+    const isActive = s.id === state.activeSetId;
+    const setColor = s.color || '#8B5CF6';
+    li.className = 'set-item' + (isActive ? ' active' : '');
+    li.innerHTML = `
+      <span style="display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+        <span class="set-color-dot" style="background-color: ${setColor};"></span>
+        <span style="overflow: hidden; text-overflow: ellipsis;">${escapeHtml(s.name)}</span>
+      </span>
+      <span class="set-shortcut-badge">${t('tracksBadge', { n: s.sounds.length })}</span>
+    `;
+
+    if (isActive) {
+      li.style.borderColor = setColor;
+      li.style.boxShadow = `0 0 12px ${setColor}35`;
+    } else {
+      li.style.borderColor = 'transparent';
+      li.style.boxShadow = 'none';
+    }
+
+    li.addEventListener('click', async () => {
+      if (state.activeSetId !== s.id) {
+        state.activeSetId = s.id;
+        state.selectedSoundId = null;
+        saveStateToStorage();
+        await loadAudioBuffersForActiveSet();
+        renderAll();
+      }
+    });
+    listEl.appendChild(li);
+  });
+}
+
+function renderCuesStage() {
+  const set = getActiveSet();
+  const gridView = document.getElementById('grid-view');
+  const listView = document.getElementById('list-view');
+
+  if (state.currentView === 'grid') {
+    gridView.style.display = 'flex';
+    listView.style.display = 'none';
+    renderDynamicRowsView(set);
+  } else {
+    gridView.style.display = 'none';
+    listView.style.display = 'block';
+    renderListView(set);
+  }
+}
+
+/**
+ * DYNAMIC EXPANDING ROWS VIEW
+ * Each of the 4 rows spans 100% width.
+ * Tiles inside each row flex (flex: 1 1 0) to equally fill the window!
+ */
+function renderDynamicRowsView(set) {
+  const container = document.getElementById('grid-view');
+  container.innerHTML = '';
+  if (!set) return;
+
+  for (let r = 0; r < 4; r++) {
+    const meta = getRowMeta(r);
+    const rowSounds = set.sounds.filter(s => s.row === r).sort((a, b) => a.col - b.col);
+
+    const rowCard = document.createElement('div');
+    rowCard.className = 'stage-row-card';
+    rowCard.dataset.row = r;
+
+    const countLabel = t('tracksBadge', { n: `${rowSounds.length} / 10` });
+    const addLabel = `+ ${t('addTrackBtn')} (${meta.name})`;
+
+    // Row Header
+    const rowHeader = document.createElement('div');
+    rowHeader.className = 'stage-row-header';
+    rowHeader.innerHTML = `
+      <div class="stage-row-title-wrap">
+        <span class="stage-row-title">${meta.name}</span>
+        <span class="stage-row-key-hint">${meta.desc}</span>
+        <span class="stage-row-count">${countLabel}</span>
+      </div>
+      <div class="stage-row-actions">
+        <button class="stage-row-add-btn" data-row="${r}">${addLabel}</button>
+      </div>
+    `;
+
+    // Row Track (Flex container: tiles stretch to fill the full window width)
+    const rowTrack = document.createElement('div');
+    rowTrack.className = 'stage-row-track';
+    rowTrack.dataset.row = r;
+
+    if (rowSounds.length === 0) {
+      // Empty Row Drop Zone
+      const emptyZone = document.createElement('div');
+      emptyZone.className = 'stage-row-empty-dropzone';
+      emptyZone.dataset.row = r;
+      const emptyLabel = state.language === 'en'
+        ? `Drag & drop audio files into ${meta.name} (${meta.desc})`
+        : `Kéo thả nhạc vào ${meta.name} (${meta.desc})`;
+      emptyZone.innerHTML = `
+        <span class="dropzone-plus">+</span>
+        <span class="dropzone-label">${emptyLabel}</span>
+      `;
+
+      emptyZone.addEventListener('click', () => {
+        targetRowForAdd = r;
+        document.getElementById('file-input-audio').click();
+      });
+
+      emptyZone.addEventListener('dragover', (e) => {
+        if (!draggedSoundId && !e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        emptyZone.classList.add('drag-over');
+      });
+
+      emptyZone.addEventListener('dragleave', () => {
+        emptyZone.classList.remove('drag-over');
+      });
+
+      emptyZone.addEventListener('drop', (e) => {
+        emptyZone.classList.remove('drag-over');
+        if (draggedSoundId) {
+          e.preventDefault();
+          e.stopPropagation();
+          moveSound(draggedSoundId, r, null, 'start');
+        }
+      });
+
+      rowTrack.appendChild(emptyZone);
+    } else {
+      // Row Track drop listener: permits dropping into the row or to the right of tiles
+      rowTrack.addEventListener('dragover', (e) => {
+        if (!draggedSoundId) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        rowCard.classList.add('drag-over-row');
+      });
+
+      rowTrack.addEventListener('dragleave', (e) => {
+        if (!rowTrack.contains(e.relatedTarget)) {
+          rowCard.classList.remove('drag-over-row');
+        }
+      });
+
+      rowTrack.addEventListener('drop', (e) => {
+        rowCard.classList.remove('drag-over-row');
+        if (!draggedSoundId) return;
+        if (e.target === rowTrack) {
+          e.preventDefault();
+          e.stopPropagation();
+          moveSound(draggedSoundId, r, null, 'end');
+        }
+      });
+
+      // Render Sound Tiles in this row
+      rowSounds.forEach((sound, colIdx) => {
+        const soundColor = sound.color || '#8B5CF6';
+        const isPlaying = audioEngine.isPlaying(sound.id);
+        const isPaused = audioEngine.isPaused(sound.id);
+        const isSelected = state.selectedSoundIds ? state.selectedSoundIds.has(sound.id) : (state.selectedSoundId === sound.id);
+
+        const tile = document.createElement('div');
+        tile.className = 'sound-tile' +
+          (isSelected ? ' selected' : '') +
+          (isPlaying ? ' playing' : '') +
+          (isPaused ? ' paused' : '');
+        tile.id = `tile-${sound.id}`;
+        tile.setAttribute('draggable', 'true');
+        tile.dataset.soundId = sound.id;
+        tile.dataset.row = r;
+        tile.dataset.col = colIdx;
+        tile.style.setProperty('--tile-custom-color', soundColor);
+        tile.style.borderTop = `3px solid ${soundColor}`;
+
+        const modeLabel = sound.playMode === 'solo' ? 'SOLO' :
+                          sound.playMode === 'overlap' ? 'OVERLAP' : 'NEXT';
+        const modeClass = sound.playMode === 'solo' ? 'solo' : 'overlap';
+        const hotkey = ROW_HOTKEYS[r][colIdx] || '';
+
+        const hasInst = !!audioEngine.getCachedInstrumental(sound.id) || !!sound.hasInstrumental;
+        const karaokeBadgeHtml = hasInst ? `<span class="tile-karaoke-badge ${sound.isKaraoke ? 'active' : ''}" title="${sound.isKaraoke ? 'Đang phát Beat (Karaoke)' : 'Có sẵn Beat AI'}">${sound.isKaraoke ? 'KARAOKE' : 'AI BEAT'}</span>` : '';
+
+        tile.innerHTML = `
+          <div class="tile-header">
+            <div class="tile-title" title="${escapeHtml(sound.name)}">${escapeHtml(sound.name)}</div>
+            <div style="display: flex; align-items: center; gap: 4px;">
+              ${karaokeBadgeHtml}
+              <span class="tile-mode-pill ${modeClass}">${modeLabel}</span>
+            </div>
+          </div>
+          <div class="tile-wave-container" id="wave-container-${sound.id}">
+            <canvas class="tile-waveform-canvas" id="canvas-${sound.id}"></canvas>
+            <div class="tile-wave-progress-overlay" id="overlay-${sound.id}"></div>
+            <div class="tile-playhead" id="playhead-${sound.id}"></div>
+          </div>
+          <div class="tile-footer">
+            <span class="tile-key-badge">${hotkey}</span>
+            <button class="tile-play-btn" data-action="quick-play" title="Phát ngay">${isPlaying ? '⏹' : '▶'}</button>
+            <span class="tile-time" id="time-${sound.id}">${formatTime(sound.duration)}</span>
+          </div>
+        `;
+
+        // Mousedown handler to prevent WebKit from hijacking Command / Ctrl / Shift click into a drag session!
+        tile.addEventListener('mousedown', (e) => {
+          if (e.target.dataset.action === 'quick-play') return;
+          const isMulti = e.metaKey || e.ctrlKey || e.shiftKey;
+          if (isMulti) {
+            tile.draggable = false;
+            tile.setAttribute('draggable', 'false');
+            selectSound(sound.id, true);
+          } else {
+            tile.draggable = true;
+            tile.setAttribute('draggable', 'true');
+          }
+        });
+
+        tile.addEventListener('mouseup', () => {
+          tile.draggable = true;
+          tile.setAttribute('draggable', 'true');
+        });
+
+        // Click to select
+        tile.addEventListener('click', (e) => {
+          if (e.target.dataset.action === 'quick-play') {
+            e.stopPropagation();
+            selectSound(sound.id, false);
+            toggleSoundPlayback(sound);
+            return;
+          }
+
+          const isMulti = e.metaKey || e.ctrlKey || e.shiftKey;
+          if (!isMulti) {
+            selectSound(sound.id, false);
+            if (state.triggerMode === 'single') {
+              toggleSoundPlayback(sound);
+            }
+          }
+        });
+
+        // Double click to play
+        tile.addEventListener('dblclick', (e) => {
+          e.preventDefault();
+          selectSound(sound.id, false);
+          toggleSoundPlayback(sound);
+        });
+
+        // Drag & drop tile within or between rows
+        tile.addEventListener('dragstart', (e) => {
+          draggedSoundId = sound.id;
+          e.dataTransfer.effectAllowed = 'move';
+          try {
+            e.dataTransfer.setData('text/plain', sound.id);
+            e.dataTransfer.setData('application/x-stage-sound', sound.id);
+          } catch (err) {}
+          setTimeout(() => {
+            if (draggedSoundId === sound.id) {
+              tile.classList.add('dragging');
+            }
+          }, 0);
+        });
+
+        tile.addEventListener('dragend', () => {
+          draggedSoundId = null;
+          document.querySelectorAll('.sound-tile').forEach(el => {
+            el.classList.remove('dragging', 'drag-over-left', 'drag-over-right');
+          });
+          document.querySelectorAll('.stage-row-card').forEach(el => {
+            el.classList.remove('drag-over-row');
+          });
+          document.querySelectorAll('.stage-row-empty-dropzone').forEach(el => {
+            el.classList.remove('drag-over');
+          });
+        });
+
+        tile.addEventListener('dragover', (e) => {
+          if (!draggedSoundId) return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = 'move';
+
+          if (draggedSoundId === sound.id) {
+            tile.classList.remove('drag-over-left', 'drag-over-right');
+            return;
+          }
+
+          const rect = tile.getBoundingClientRect();
+          const mid = rect.left + rect.width / 2;
+          tile.classList.remove('drag-over-left', 'drag-over-right');
+          if (e.clientX < mid) {
+            tile.classList.add('drag-over-left');
+          } else {
+            tile.classList.add('drag-over-right');
+          }
+        });
+
+        tile.addEventListener('dragleave', (e) => {
+          if (!tile.contains(e.relatedTarget)) {
+            tile.classList.remove('drag-over-left', 'drag-over-right');
+          }
+        });
+
+        tile.addEventListener('drop', (e) => {
+          tile.classList.remove('drag-over-left', 'drag-over-right');
+          if (!draggedSoundId || draggedSoundId === sound.id) return;
+          e.preventDefault();
+          e.stopPropagation();
+
+          const rect = tile.getBoundingClientRect();
+          const position = e.clientX >= (rect.left + rect.width / 2) ? 'after' : 'before';
+
+          moveSound(draggedSoundId, r, sound.id, position);
+        });
+
+        rowTrack.appendChild(tile);
+
+        requestAnimationFrame(() => {
+          drawWaveform(sound.id, sound.peaks, sound.color);
+        });
+      });
+    }
+
+    // Row card drop fallback (e.g. dropped on card header or empty row margins)
+    rowCard.addEventListener('dragover', (e) => {
+      if (!draggedSoundId) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+    });
+
+    rowCard.addEventListener('dragleave', (e) => {
+      if (!rowCard.contains(e.relatedTarget)) {
+        rowCard.classList.remove('drag-over-row');
+      }
+    });
+
+    rowCard.addEventListener('drop', (e) => {
+      rowCard.classList.remove('drag-over-row');
+      if (!draggedSoundId) return;
+      if (e.target === rowCard || e.target === rowHeader || rowHeader.contains(e.target)) {
+        e.preventDefault();
+        e.stopPropagation();
+        moveSound(draggedSoundId, r, null, 'end');
+      }
+    });
+
+    // Add button handler
+    rowHeader.querySelector('.stage-row-add-btn').addEventListener('click', () => {
+      targetRowForAdd = r;
+      document.getElementById('file-input-audio').click();
+    });
+
+    rowCard.appendChild(rowHeader);
+    rowCard.appendChild(rowTrack);
+    container.appendChild(rowCard);
+  }
+}
+
+function drawWaveform(soundId, peaks, colorHex = '#8B5CF6') {
+  const canvas = document.getElementById(`canvas-${soundId}`);
+  if (!canvas) return;
+
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return;
+
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, rect.width, rect.height);
+
+  if (!peaks || peaks.length === 0) {
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, rect.height / 2);
+    ctx.lineTo(rect.width, rect.height / 2);
+    ctx.stroke();
+    return;
+  }
+
+  const w = rect.width;
+  const h = rect.height;
+  const midY = h / 2;
+  const barCount = Math.min(peaks.length, Math.floor(w / 3));
+  const step = peaks.length / barCount;
+  const gap = w / barCount;
+  const barWidth = Math.max(1.5, gap * 0.72);
+
+  const colors = getWaveColors(colorHex);
+  const gradient = ctx.createLinearGradient(0, 0, 0, h);
+  gradient.addColorStop(0, colors.light);
+  gradient.addColorStop(0.5, colors.main);
+  gradient.addColorStop(1, colors.light);
+
+  ctx.fillStyle = gradient;
+
+  for (let i = 0; i < barCount; i++) {
+    const peakIdx = Math.floor(i * step);
+    const amp = peaks[peakIdx] || 0.05;
+    const barHeight = Math.max(3, amp * (h * 0.84));
+    const x = i * gap;
+    const y = midY - barHeight / 2;
+
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(x, y, barWidth, barHeight, 1.5) : ctx.rect(x, y, barWidth, barHeight);
+    ctx.fill();
+  }
+}
+
+function renderListView(set) {
+  const tbody = document.getElementById('list-table-body');
+  tbody.innerHTML = '';
+  if (!set) return;
+
+  // Sort by row then col
+  const sorted = [...set.sounds].sort((a, b) => {
+    if (a.row !== b.row) return a.row - b.row;
+    return a.col - b.col;
+  });
+
+  sorted.forEach((sound) => {
+    const soundColor = sound.color || '#8B5CF6';
+    const isPlaying = audioEngine.isPlaying(sound.id);
+    const isPaused = audioEngine.isPaused(sound.id);
+    const isSelected = state.selectedSoundIds ? state.selectedSoundIds.has(sound.id) : (state.selectedSoundId === sound.id);
+
+    const tr = document.createElement('tr');
+    tr.className = (isSelected ? 'selected ' : '') + (isPlaying ? 'playing ' : '');
+    tr.id = `row-${sound.id}`;
+    tr.dataset.soundId = sound.id;
+    tr.style.borderLeft = `4px solid ${soundColor}`;
+
+    const statusClass = isPlaying ? 'playing' : (isPaused ? 'paused' : '');
+    const modeDesc = sound.playMode === 'solo' ? t('modeSolo') :
+                     sound.playMode === 'overlap' ? t('modeOverlap') : t('modeNext');
+    const playBtnText = isPlaying ? t('btnStop') : t('btnPlay');
+    const trimBtnText = t('btnTrim');
+
+    tr.innerHTML = `
+      <td><span class="tile-key-badge">${sound.hotkey || '-'}</span></td>
+      <td><span class="status-dot ${statusClass}"></span></td>
+      <td style="font-weight: 800; font-size: 14px;">
+        <span class="set-color-dot" style="background-color: ${soundColor}; display: inline-block; vertical-align: middle; margin-right: 6px;"></span>
+        ${escapeHtml(sound.name)}
+      </td>
+      <td style="font-weight: 600;">${modeDesc}</td>
+      <td style="font-family: var(--font-mono); font-weight: 700;">${sound.fadeIn}s / ${sound.fadeOut}s</td>
+      <td style="font-family: var(--font-mono); font-weight: 700;">${formatTime(sound.duration)}</td>
+      <td>
+        <button class="stage-btn" data-action="toggle" style="padding: 4px 10px; font-size: 12px;">
+          ${playBtnText}
+        </button>
+        <button class="stage-btn stage-btn-primary" data-action="trim" style="padding: 4px 9px; font-size: 12px; margin-left: 5px;">
+          ${trimBtnText}
+        </button>
+      </td>
+    `;
+
+    tr.addEventListener('click', (e) => {
+      if (e.target.dataset.action === 'toggle') {
+        selectSound(sound.id, false);
+        toggleSoundPlayback(sound);
+        return;
+      }
+      if (e.target.dataset.action === 'trim') {
+        selectSound(sound.id, false);
+        openTrimmer(sound, (updatedSound) => {
+          saveStateToStorage();
+          renderCuesStage();
+          renderInspector();
+          showToast(t('toastTrimSuccess', { name: updatedSound.name }), 'success');
+        });
+        return;
+      }
+      const isMulti = e.metaKey || e.ctrlKey || e.shiftKey;
+      selectSound(sound.id, isMulti);
+    });
+
+    tr.addEventListener('dblclick', () => {
+      selectSound(sound.id, false);
+      toggleSoundPlayback(sound);
+    });
+
+    tbody.appendChild(tr);
+  });
+}
+
+function renderInspector() {
+  const soundInspector = document.getElementById('sound-inspector');
+  const batchInspector = document.getElementById('batch-inspector');
+  const setInspector = document.getElementById('set-inspector');
+  const selectedSounds = getSelectedSounds();
+  const set = getActiveSet();
+
+  if (selectedSounds.length > 1) {
+    if (soundInspector) soundInspector.style.display = 'none';
+    if (setInspector) setInspector.style.display = 'none';
+    if (batchInspector) {
+      batchInspector.style.display = 'flex';
+      const count = selectedSounds.length;
+      const countBadge = state.language === 'en' ? `${count} tracks` : `${count} bài`;
+      const titleText = state.language === 'en' ? `Batch Customization` : `Tùy chỉnh nhiều bài`;
+      const deleteText = state.language === 'en' ? `🗑️ Delete ${count} Selected Tracks (Delete key)` : `🗑️ Xóa ${count} bài đã chọn (Phím Delete)`;
+
+      document.getElementById('batch-inspector-title').textContent = titleText;
+      document.getElementById('batch-sound-count-badge').textContent = countBadge;
+      const batchDeleteBtn = document.getElementById('batch-btn-delete');
+      if (batchDeleteBtn) batchDeleteBtn.textContent = deleteText;
+
+      // Render Batch Sound Color Palette
+      renderColorPalette('batch-sound-colors', selectedSounds[0]?.color || '#8B5CF6', (newColor) => {
+        selectedSounds.forEach(s => s.color = newColor);
+        saveStateToStorage();
+        renderCuesStage();
+        renderInspector();
+      });
+
+      // Synchronize common values if identical
+      const firstRow = selectedSounds[0].row;
+      const allSameRow = selectedSounds.every(s => s.row === firstRow);
+      document.getElementById('batch-sound-row').value = allSameRow ? String(firstRow) : '';
+
+      const firstMode = selectedSounds[0].playMode;
+      const allSameMode = selectedSounds.every(s => s.playMode === firstMode);
+      document.getElementById('batch-sound-mode').value = allSameMode ? firstMode : '';
+
+      const firstFadeOut = selectedSounds[0].fadeOut !== undefined ? selectedSounds[0].fadeOut : 1.5;
+      document.getElementById('batch-sound-fadeout').value = firstFadeOut;
+      document.getElementById('batch-fadeout-val').textContent = firstFadeOut.toFixed(1) + 's';
+
+      const firstVolume = selectedSounds[0].volume !== undefined ? selectedSounds[0].volume : 1.0;
+      document.getElementById('batch-sound-volume').value = firstVolume;
+      document.getElementById('batch-volume-val').textContent = Math.round(firstVolume * 100) + '%';
+    }
+  } else if (selectedSounds.length === 1) {
+    const sound = selectedSounds[0];
+    if (batchInspector) batchInspector.style.display = 'none';
+    if (setInspector) setInspector.style.display = 'none';
+    if (soundInspector) soundInspector.style.display = 'flex';
+
+    const keyLabel = state.language === 'en' ? `Key ${sound.hotkey}` : `Phím ${sound.hotkey}`;
+    const unassignedLabel = state.language === 'en' ? 'Unassigned' : 'Chưa gán';
+    document.getElementById('insp-sound-key-badge').textContent = sound.hotkey ? keyLabel : unassignedLabel;
+    document.getElementById('insp-sound-name').value = sound.name;
+    document.getElementById('insp-sound-row').value = sound.row !== undefined ? String(sound.row) : '0';
+    document.getElementById('insp-sound-mode').value = sound.playMode || 'solo';
+
+    // Render Sound Color Palette
+    renderColorPalette('insp-sound-colors', sound.color || '#8B5CF6', (newColor) => {
+      sound.color = newColor;
+      saveStateToStorage();
+      renderCuesStage();
+      renderInspector();
+    });
+
+    document.getElementById('insp-sound-fadein').value = sound.fadeIn || 0;
+    document.getElementById('insp-fadein-val').textContent = (sound.fadeIn || 0).toFixed(1) + 's';
+
+    document.getElementById('insp-sound-fadeout').value = sound.fadeOut !== undefined ? sound.fadeOut : 1.5;
+    document.getElementById('insp-fadeout-val').textContent = (sound.fadeOut !== undefined ? sound.fadeOut : 1.5).toFixed(1) + 's';
+
+    document.getElementById('insp-sound-volume').value = sound.volume !== undefined ? sound.volume : 1.0;
+    document.getElementById('insp-volume-val').textContent = Math.round((sound.volume !== undefined ? sound.volume : 1.0) * 100) + '%';
+
+    document.getElementById('insp-sound-loop').checked = !!sound.loop;
+
+    // Render Karaoke AI status & switch
+    const hasInst = !!audioEngine.getCachedInstrumental(sound.id) || !!sound.hasInstrumental;
+    const karaokeToggle = document.getElementById('insp-sound-karaoke');
+    const karaokeToggleWrap = document.getElementById('karaoke-toggle-wrap');
+    const karaokeSepBtn = document.getElementById('btn-separate-vocals');
+    const karaokeDot = document.getElementById('karaoke-dot');
+    const karaokeStatusText = document.getElementById('karaoke-status-text');
+
+    if (karaokeToggle) {
+      karaokeToggle.checked = !!sound.isKaraoke;
+      karaokeToggle.disabled = !hasInst;
+    }
+    if (karaokeToggleWrap) {
+      karaokeToggleWrap.style.opacity = hasInst ? '1' : '0.5';
+    }
+    if (karaokeDot) {
+      karaokeDot.className = 'karaoke-dot' + (sound.isSeparating ? ' processing' : (hasInst ? ' ready' : ''));
+    }
+    if (karaokeStatusText) {
+      karaokeStatusText.textContent = sound.isSeparating
+        ? t('inspKaraokeProcessing')
+        : (hasInst ? t('inspKaraokeReady') : t('inspKaraokeNotSeparated'));
+    }
+    if (karaokeSepBtn) {
+      karaokeSepBtn.disabled = !!sound.isSeparating;
+      karaokeSepBtn.textContent = sound.isSeparating
+        ? t('inspKaraokeProcessing')
+        : (hasInst ? '🔄 ' + (state.language === 'en' ? 'Re-separate Beat AI' : 'Tách lại Beat AI') : t('inspKaraokeSeparateBtn'));
+    }
+
+    const playBtn = document.getElementById('insp-btn-play');
+    if (playBtn) playBtn.textContent = audioEngine.isPlaying(sound.id) ? t('btnStop') : t('btnTestPlay');
+  } else if (set) {
+    if (soundInspector) soundInspector.style.display = 'none';
+    if (batchInspector) batchInspector.style.display = 'none';
+    if (setInspector) setInspector.style.display = 'flex';
+
+    document.getElementById('insp-set-name').value = set.name;
+    document.getElementById('insp-set-default-mode').value = set.defaultPlayMode || 'solo';
+    document.getElementById('insp-set-default-fadeout').value = set.defaultFadeOut || 1.5;
+    document.getElementById('insp-set-fadeout-val').textContent = (set.defaultFadeOut || 1.5).toFixed(1) + 's';
+    document.getElementById('insp-set-notes').value = set.notes || '';
+
+    // Render Set Color Palette
+    renderColorPalette('insp-set-colors', set.color || '#8B5CF6', (newColor) => {
+      set.color = newColor;
+      saveStateToStorage();
+      renderHeader();
+      renderSetsList();
+      renderInspector();
+    });
+  }
+}
+
+// =========================================================================
+// PLAYBACK LOGIC & ACTIONS
+// =========================================================================
+
+async function toggleSoundPlayback(sound) {
+  const set = getActiveSet();
+  if (audioEngine.isPlaying(sound.id) || audioEngine.isFadingOut(sound.id)) {
+    audioEngine.stop(sound.id, sound.fadeOut !== undefined ? sound.fadeOut : 1.5);
+  } else {
+    await audioEngine.play(sound, { setPlayMode: set ? set.defaultPlayMode : 'solo' });
+  }
+  updateTilePlaybackUI(sound.id);
+}
+
+function updateTilePlaybackUI(soundId) {
+  const isPlaying = audioEngine.isPlaying(soundId);
+  const isPaused = audioEngine.isPaused(soundId);
+
+  const tile = document.getElementById(`tile-${soundId}`);
+  if (tile) {
+    tile.classList.toggle('playing', isPlaying);
+    tile.classList.toggle('paused', isPaused);
+    const playhead = document.getElementById(`playhead-${soundId}`);
+    if (playhead) playhead.style.display = isPlaying ? 'block' : 'none';
+    const playBtn = tile.querySelector('.tile-play-btn');
+    if (playBtn) playBtn.textContent = isPlaying ? '⏹' : '▶';
+  }
+
+  const row = document.getElementById(`row-${soundId}`);
+  if (row) {
+    row.classList.toggle('playing', isPlaying);
+    const btn = row.querySelector('[data-action="toggle"]');
+    if (btn) btn.textContent = isPlaying ? 'Dừng' : 'Phát';
+  }
+
+  const sound = getSelectedSound();
+  if (sound && sound.id === soundId) {
+    const playBtn = document.getElementById('insp-btn-play');
+    if (playBtn) playBtn.textContent = isPlaying ? 'Dừng bài' : 'Phát thử';
+  }
+}
+
+audioEngine.onEnded = (soundId, sound) => {
+  updateTilePlaybackUI(soundId);
+  renderTopPlayerBar();
+
+  if (sound && sound.playMode === 'next') {
+    const set = getActiveSet();
+    if (set) {
+      const sorted = [...set.sounds].sort((a, b) => {
+        if (a.row !== b.row) return a.row - b.row;
+        return a.col - b.col;
+      });
+      const idx = sorted.findIndex(s => s.id === soundId);
+      if (idx !== -1 && idx + 1 < sorted.length) {
+        toggleSoundPlayback(sorted[idx + 1]);
+      }
+    }
+  }
+};
+
+audioEngine.onStateChange = (soundId) => {
+  updateTilePlaybackUI(soundId);
+  renderTopPlayerBar();
+};
+
+// =========================================================================
+// REAL-TIME ANIMATION LOOP (VU METER + PLAYHEAD + TIME + TOP SCRUBBER)
+// =========================================================================
+
+function startRenderLoop() {
+  const vuLeft = document.getElementById('vu-left');
+  const vuRight = document.getElementById('vu-right');
+
+  function loop() {
+    // 1. Update VU Meters
+    const levels = audioEngine.getVULevels();
+    if (vuLeft && vuRight) {
+      vuLeft.style.width = `${Math.min(100, levels.left * 100)}%`;
+      vuRight.style.width = `${Math.min(100, levels.right * 100)}%`;
+    }
+
+    // 2. Update active playing tiles
+    const set = getActiveSet();
+    if (set) {
+      for (const sound of set.sounds) {
+        if (audioEngine.isPlaying(sound.id)) {
+          const current = audioEngine.getPlaybackTime(sound.id);
+          const duration = sound.duration || 1;
+          const progressPercent = Math.min(100, (current / duration) * 100);
+
+          const overlay = document.getElementById(`overlay-${sound.id}`);
+          if (overlay) overlay.style.width = `${progressPercent}%`;
+
+          const playhead = document.getElementById(`playhead-${sound.id}`);
+          if (playhead) {
+            playhead.style.display = 'block';
+            playhead.style.left = `${progressPercent}%`;
+          }
+
+          const timeLabel = document.getElementById(`time-${sound.id}`);
+          if (timeLabel) {
+            const remaining = Math.max(0, duration - current);
+            timeLabel.textContent = formatTime(remaining);
+          }
+        }
+      }
+    }
+
+    // 3. Update Top Player Bar Scrubber in real-time
+    const activeSound = getActiveOrSelectedSound();
+    if (activeSound && !isScrubbingTop) {
+      const isPlaying = audioEngine.isPlaying(activeSound.id);
+      const isPaused = audioEngine.isPaused(activeSound.id);
+      const duration = activeSound.duration || audioEngine.getSoundDuration(activeSound.id) || 1;
+
+      let current = 0;
+      if (isPlaying || isPaused) {
+        current = audioEngine.getPlaybackTime(activeSound.id);
+      } else {
+        current = audioEngine.getPendingOffset(activeSound.id) || 0;
+      }
+
+      const topCurrent = document.getElementById('top-time-current');
+      if (topCurrent) topCurrent.textContent = formatTime(current);
+
+      const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (current / duration) * 100)) : 0;
+      const seekFill = document.getElementById('top-seek-bar-fill');
+      if (seekFill) seekFill.style.width = `${progressPercent}%`;
+
+      const seekThumb = document.getElementById('top-seek-bar-thumb');
+      if (seekThumb) seekThumb.style.left = `${progressPercent}%`;
+    }
+
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
+}
+
+// =========================================================================
+// EVENT LISTENERS & KEYBOARD MATRIX
+// =========================================================================
+
+function setupEventListeners() {
+  const safeBind = (id, event, handler) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener(event, handler);
+    return el;
+  };
+
+  // Theme Toggle (Dark / Light)
+  // =========================================================================
+  // APPLICATION MENUBAR INTERACTIONS
+  // =========================================================================
+  const menubarItems = document.querySelectorAll('.menubar-item');
+  menubarItems.forEach(item => {
+    const btn = item.querySelector('.menubar-btn');
+    if (btn) {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = item.classList.contains('active');
+        menubarItems.forEach(i => i.classList.remove('active'));
+        if (!isOpen) {
+          item.classList.add('active');
+        }
+      });
+
+      btn.addEventListener('mouseenter', () => {
+        const anyOpen = Array.from(menubarItems).some(i => i.classList.contains('active'));
+        if (anyOpen) {
+          menubarItems.forEach(i => i.classList.remove('active'));
+          item.classList.add('active');
+        }
+      });
+    }
+  });
+
+  // Close menubar dropdowns on clicking outside or selecting action
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.menubar-item')) {
+      menubarItems.forEach(i => i.classList.remove('active'));
+    }
+  });
+
+  document.querySelectorAll('.menu-action-item').forEach(el => {
+    el.addEventListener('click', () => {
+      menubarItems.forEach(i => i.classList.remove('active'));
+    });
+  });
+
+  // Menubar Action Bindings
+  safeBind('menu-trigger-double', 'click', () => {
+    state.triggerMode = 'double';
+    syncSettingsUI();
+    saveUserSettings();
+    saveStateToStorage();
+  });
+
+  safeBind('menu-trigger-single', 'click', () => {
+    state.triggerMode = 'single';
+    syncSettingsUI();
+    saveUserSettings();
+    saveStateToStorage();
+  });
+
+  safeBind('menu-view-grid-action', 'click', () => {
+    state.currentView = 'grid';
+    saveUserSettings();
+    syncSettingsUI();
+    renderCuesStage();
+  });
+
+  safeBind('menu-view-list-action', 'click', () => {
+    state.currentView = 'list';
+    saveUserSettings();
+    syncSettingsUI();
+    renderCuesStage();
+  });
+
+  safeBind('menu-toggle-sets-action', 'click', () => {
+    const panel = document.getElementById('sets-panel');
+    if (panel) {
+      panel.classList.toggle('hidden');
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 220);
+    }
+  });
+
+  safeBind('menu-toggle-inspector-action', 'click', () => {
+    const panel = document.getElementById('inspector-panel');
+    if (panel) {
+      panel.classList.toggle('hidden');
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 220);
+    }
+  });
+
+  safeBind('menu-pause-all-action', 'click', () => {
+    audioEngine.pauseAll();
+    const set = getActiveSet();
+    if (set) set.sounds.forEach(s => updateTilePlaybackUI(s.id));
+  });
+
+  safeBind('menu-stop-all-action', 'click', () => {
+    audioEngine.stopAll(0);
+    const set = getActiveSet();
+    if (set) set.sounds.forEach(s => updateTilePlaybackUI(s.id));
+  });
+
+  safeBind('menu-fade-all-action', 'click', () => {
+    audioEngine.fadeAll(2.0);
+    const set = getActiveSet();
+    if (set) set.sounds.forEach(s => updateTilePlaybackUI(s.id));
+  });
+
+  safeBind('menu-item-add-audio', 'click', () => {
+    targetRowForAdd = null;
+    const fileInputAudio = document.getElementById('file-input-audio');
+    if (fileInputAudio) fileInputAudio.click();
+  });
+
+  safeBind('menu-item-demo-audio', 'click', async () => {
+    const set = getActiveSet();
+    if (set) {
+      await addDemoSoundsToSet(set);
+      saveStateToStorage();
+      renderCuesStage();
+      renderSetsList();
+    }
+  });
+
+  // =========================================================================
+  // IN-APP CENTERED MODAL DIALOG BUTTON BINDINGS
+  // =========================================================================
+  const dialogCancelBtn = document.getElementById('app-dialog-btn-cancel');
+  if (dialogCancelBtn) {
+    dialogCancelBtn.addEventListener('click', () => closeAppDialog(null));
+  }
+
+  const dialogConfirmBtn = document.getElementById('app-dialog-btn-confirm');
+  if (dialogConfirmBtn) {
+    dialogConfirmBtn.addEventListener('click', () => {
+      const inputWrap = document.getElementById('app-dialog-input-wrap');
+      const inputEl = document.getElementById('app-dialog-input');
+      if (inputWrap && inputWrap.style.display !== 'none' && inputEl) {
+        closeAppDialog(inputEl.value.trim());
+      } else {
+        closeAppDialog(true);
+      }
+    });
+  }
+
+  const dialogOverlay = document.getElementById('app-dialog-overlay');
+  if (dialogOverlay) {
+    dialogOverlay.addEventListener('click', (e) => {
+      if (e.target === dialogOverlay) {
+        closeAppDialog(null);
+      }
+    });
+  }
+
+  const dialogInput = document.getElementById('app-dialog-input');
+  if (dialogInput) {
+    dialogInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        closeAppDialog(dialogInput.value.trim());
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeAppDialog(null);
+      }
+    });
+  }
+
+  // Theme Toggle (Dark / Light)
+  safeBind('btn-toggle-theme', 'click', () => {
+    state.theme = state.theme === 'dark' ? 'light' : 'dark';
+    applyTheme(state.theme);
+    saveUserSettings();
+  });
+
+  // Language Switcher (Vietnamese / English)
+  safeBind('btn-toggle-lang', 'click', () => {
+    state.language = state.language === 'vi' ? 'en' : 'vi';
+    applyLanguage(state.language);
+    saveUserSettings();
+  });
+
+  // Master Volume
+  const masterSlider = document.getElementById('master-volume-slider');
+  const masterPercent = document.getElementById('master-volume-percent');
+  if (masterSlider) {
+    masterSlider.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      audioEngine.setMasterVolume(val);
+      if (masterPercent) masterPercent.textContent = Math.round(val * 100) + '%';
+      saveUserSettings();
+    });
+  }
+
+  // Handle window resizing: Re-render waveforms
+  window.addEventListener('resize', () => {
+    const set = getActiveSet();
+    if (set && state.currentView === 'grid') {
+      requestAnimationFrame(() => {
+        set.sounds.forEach(s => drawWaveform(s.id, s.peaks, s.color));
+      });
+    }
+  });
+
+  // Emergency Live Controls
+  safeBind('btn-pause-all', 'click', () => {
+    audioEngine.pauseAll();
+    const set = getActiveSet();
+    if (set) set.sounds.forEach(s => updateTilePlaybackUI(s.id));
+  });
+
+  safeBind('btn-stop-all', 'click', () => {
+    audioEngine.stopAll(0);
+    const set = getActiveSet();
+    if (set) set.sounds.forEach(s => updateTilePlaybackUI(s.id));
+  });
+
+  safeBind('btn-fade-all', 'click', () => {
+    audioEngine.fadeAll(2.0);
+    const set = getActiveSet();
+    if (set) set.sounds.forEach(s => updateTilePlaybackUI(s.id));
+  });
+
+  // =========================================================================
+  // .XAS PROJECT FILE ACTIONS (SAVE / OPEN / RE-SAVE WITHOUT PROMPTING)
+  // =========================================================================
+  safeBind('btn-save-xas', 'click', async () => {
+    const set = getActiveSet();
+    if (!set) return;
+    const success = await saveSetToXAS(set, getUserSettingsPayload(), false);
+    if (success) {
+      saveStateToStorage();
+      renderHeader();
+    }
+  });
+
+  safeBind('btn-save-as-xas', 'click', async () => {
+    const set = getActiveSet();
+    if (!set) return;
+    const success = await saveSetToXAS(set, getUserSettingsPayload(), true);
+    if (success) {
+      saveStateToStorage();
+      renderHeader();
+    }
+  });
+
+  safeBind('btn-open-xas', 'click', async () => {
+    const result = await promptOpenXASFile();
+    if (result && result.set) {
+      applyOpenedSet(result.set, result.userSettings);
+    }
+  });
+
+  safeBind('file-input-xas', 'change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (file) {
+      const result = await openSetFromXAS(file, null);
+      if (result && result.set) {
+        applyOpenedSet(result.set, result.userSettings);
+      }
+      e.target.value = '';
+    }
+  });
+
+  // Set Search
+  safeBind('search-sets-input', 'input', (e) => {
+    state.searchFilter = e.target.value;
+    renderSetsList();
+  });
+
+  // New Set (Beautiful In-App Centered Prompt)
+  safeBind('btn-new-set', 'click', async () => {
+    const name = await showAppPrompt({
+      title: t('newSetPrompt') || 'Tạo Set sự kiện mới',
+      message: state.language === 'en' ? 'Enter a name for your stage event set:' : 'Nhập tên cho Set sự kiện của bạn:',
+      defaultValue: t('defaultNewSetName') || 'SET MỚI',
+      placeholder: state.language === 'en' ? 'e.g., Opening Gala, Concert...' : 'Ví dụ: Khai mạc, Gala Dinner, Chung kết...',
+      confirmText: state.language === 'en' ? '+ Create Set' : '+ Tạo Set',
+      icon: '✨'
+    });
+
+    if (name && name.trim()) {
+      const newSet = {
+        id: 'set_' + Date.now(),
+        name: name.trim(),
+        color: '#8B5CF6',
+        notes: '',
+        defaultPlayMode: 'solo',
+        defaultFadeOut: 1.5,
+        sounds: []
+      };
+      state.sets.push(newSet);
+      state.activeSetId = newSet.id;
+      state.selectedSoundId = null;
+      saveStateToStorage();
+      renderAll();
+    }
+  });
+
+  // Delete Set (Beautiful In-App Centered Confirm & Alert)
+  safeBind('btn-delete-set', 'click', async () => {
+    if (state.sets.length <= 1) {
+      await showAppAlert({
+        title: state.language === 'en' ? 'Cannot Delete Set' : 'Không thể xóa Set',
+        message: t('deleteSetMinAlert') || 'Phải giữ lại ít nhất một Set sự kiện.',
+        type: 'error',
+        icon: '⚠️'
+      });
+      return;
+    }
+    const set = getActiveSet();
+    if (!set) return;
+
+    const ok = await showAppConfirm({
+      title: state.language === 'en' ? 'Delete Event Set' : 'Xác nhận xóa Set',
+      message: t('deleteSetConfirm', { name: set.name }) || `Bạn có chắc muốn xóa Set "${set.name}" không?`,
+      confirmText: state.language === 'en' ? 'Delete Permanently' : 'Xóa vĩnh viễn',
+      cancelText: t('dialogCancel') || 'Hủy',
+      danger: true,
+      icon: '🗑️'
+    });
+
+    if (ok) {
+      for (const sound of set.sounds) {
+        await deleteAudioBlob(sound.id);
+        audioEngine.removeCachedAudio(sound.id);
+      }
+      state.sets = state.sets.filter(s => s.id !== set.id);
+      state.activeSetId = state.sets[0].id;
+      state.selectedSoundId = null;
+      saveStateToStorage();
+      await loadAudioBuffersForActiveSet();
+      renderAll();
+    }
+  });
+
+  // View Switcher (Grid / List)
+  safeBind('btn-view-grid', 'click', () => {
+    state.currentView = 'grid';
+    saveUserSettings();
+    syncSettingsUI();
+    renderCuesStage();
+  });
+
+  safeBind('btn-view-list', 'click', () => {
+    state.currentView = 'list';
+    saveUserSettings();
+    syncSettingsUI();
+    renderCuesStage();
+  });
+
+  // Toggle Panels
+  safeBind('btn-toggle-sets', 'click', () => {
+    const panel = document.getElementById('sets-panel');
+    if (panel) {
+      panel.classList.toggle('hidden');
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 220);
+    }
+  });
+
+  safeBind('btn-toggle-inspector', 'click', () => {
+    const panel = document.getElementById('inspector-panel');
+    if (panel) {
+      panel.classList.toggle('hidden');
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 220);
+    }
+  });
+
+  // Add Sound File (Picker)
+  const fileInputAudio = document.getElementById('file-input-audio');
+  safeBind('btn-add-audio-file', 'click', () => {
+    targetRowForAdd = null; // next available row
+    if (fileInputAudio) fileInputAudio.click();
+  });
+
+  if (fileInputAudio) {
+    fileInputAudio.addEventListener('change', async (e) => {
+      if (e.target.files && e.target.files.length > 0) {
+        const files = Array.from(e.target.files);
+        await handleImportAudioFiles(files, targetRowForAdd);
+        fileInputAudio.value = '';
+        targetRowForAdd = null;
+      }
+    });
+  }
+
+  // Add Demo Sounds button
+  safeBind('btn-demo-sounds', 'click', async () => {
+    const set = getActiveSet();
+    if (set) {
+      await addDemoSoundsToSet(set);
+      saveStateToStorage();
+      renderCuesStage();
+      renderSetsList();
+    }
+  });
+
+  // Drag and Drop Audio Files from Finder / File Explorer onto Stage
+  const cuesStage = document.getElementById('cues-stage');
+  const dropOverlay = document.getElementById('drop-overlay');
+
+  if (cuesStage && dropOverlay) {
+    ['dragenter', 'dragover'].forEach(eventName => {
+      cuesStage.addEventListener(eventName, (e) => {
+        if (draggedSoundId) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          return;
+        }
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault();
+          e.stopPropagation();
+          dropOverlay.classList.add('active');
+        }
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+      cuesStage.addEventListener(eventName, (e) => {
+        if (e.target === dropOverlay || eventName === 'drop') {
+          e.preventDefault();
+          e.stopPropagation();
+          dropOverlay.classList.remove('active');
+        }
+      });
+    });
+
+    cuesStage.addEventListener('drop', async (e) => {
+      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        const files = Array.from(e.dataTransfer.files);
+
+        // Check if user dropped an .xas project file!
+        const xasFile = files.find(f => f.name.toLowerCase().endsWith('.xas') || f.name.toLowerCase().endsWith('.json'));
+        if (xasFile) {
+          const result = await openSetFromXAS(xasFile, null);
+          if (result && result.set) {
+            applyOpenedSet(result.set, result.userSettings);
+          }
+          return;
+        }
+
+        // Otherwise handle audio files
+        const audioFiles = files.filter(f =>
+          f.type.startsWith('audio/') || /\.(mp3|wav|flac|m4a|aac|ogg)$/i.test(f.name)
+        );
+        if (audioFiles.length > 0) {
+          await handleImportAudioFiles(audioFiles, null);
+        }
+      }
+    });
+  }
+
+  // Inspector: Sound changes
+  safeBind('insp-sound-name', 'input', (e) => {
+    const sound = getSelectedSound();
+    if (sound) {
+      sound.name = e.target.value;
+      saveStateToStorage();
+      renderCuesStage();
+    }
+  });
+
+  // Move sound to different row via dropdown
+  safeBind('insp-sound-row', 'change', (e) => {
+    const sound = getSelectedSound();
+    const set = getActiveSet();
+    if (sound && set) {
+      const targetRow = parseInt(e.target.value, 10);
+      if (sound.row !== targetRow) {
+        moveSound(sound.id, targetRow, null, 'end');
+      }
+    }
+  });
+
+  // Inspector: Open Audio Trimmer Modal
+  safeBind('insp-btn-open-trim', 'click', () => {
+    const sound = getSelectedSound();
+    if (!sound) {
+      showToast(t('selectSoundFirstAlert'), 'error');
+      return;
+    }
+    // Stop playing on stage to avoid acoustic overlap
+    audioEngine.stop(sound.id, 0);
+    updateTilePlaybackUI(sound.id);
+
+    openTrimmer(sound, (updatedSound) => {
+      saveStateToStorage();
+      renderCuesStage();
+      renderInspector();
+      showToast(t('toastTrimSuccess', { name: updatedSound.name }), 'success');
+    });
+  });
+
+  safeBind('insp-sound-mode', 'change', (e) => {
+    const sound = getSelectedSound();
+    if (sound) {
+      sound.playMode = e.target.value;
+      saveStateToStorage();
+      renderCuesStage();
+    }
+  });
+
+  safeBind('insp-sound-fadein', 'input', (e) => {
+    const sound = getSelectedSound();
+    if (sound) {
+      sound.fadeIn = parseFloat(e.target.value);
+      const valEl = document.getElementById('insp-fadein-val');
+      if (valEl) valEl.textContent = sound.fadeIn.toFixed(1) + 's';
+      saveStateToStorage();
+    }
+  });
+
+  safeBind('insp-sound-fadeout', 'input', (e) => {
+    const sound = getSelectedSound();
+    if (sound) {
+      sound.fadeOut = parseFloat(e.target.value);
+      const valEl = document.getElementById('insp-fadeout-val');
+      if (valEl) valEl.textContent = sound.fadeOut.toFixed(1) + 's';
+      saveStateToStorage();
+    }
+  });
+
+  safeBind('insp-sound-volume', 'input', (e) => {
+    const sound = getSelectedSound();
+    if (sound) {
+      sound.volume = parseFloat(e.target.value);
+      const valEl = document.getElementById('insp-volume-val');
+      if (valEl) valEl.textContent = Math.round(sound.volume * 100) + '%';
+      saveStateToStorage();
+    }
+  });
+
+  safeBind('insp-sound-loop', 'change', (e) => {
+    const sound = getSelectedSound();
+    if (sound) {
+      sound.loop = e.target.checked;
+      saveStateToStorage();
+    }
+  });
+
+  // Inspector: Karaoke toggle switch
+  safeBind('insp-sound-karaoke', 'change', (e) => {
+    const sound = getSelectedSound();
+    if (!sound) return;
+    sound.isKaraoke = e.target.checked;
+    audioEngine.setKaraokeMode(sound.id, sound.isKaraoke);
+    saveStateToStorage();
+    renderCuesStage();
+  });
+
+  // Inspector: Trigger AI Vocal Separation via Demucs sidecar
+  safeBind('btn-separate-vocals', 'click', async () => {
+    const sound = getSelectedSound();
+    if (!sound || sound.isSeparating) return;
+
+    // Helper to invoke Tauri
+    const invokeTauri = async (cmd, args) => {
+      if (window.__TAURI__?.core?.invoke) {
+        return window.__TAURI__.core.invoke(cmd, args);
+      } else if (window.__TAURI_INTERNALS__?.invoke) {
+        return window.__TAURI_INTERNALS__.invoke(cmd, args);
+      } else {
+        const { invoke } = await import('@tauri-apps/api/core');
+        return invoke(cmd, args);
+      }
+    };
+
+    try {
+      sound.isSeparating = true;
+      renderInspector();
+      showToast(t('toastSeparatingStarted', { name: sound.name }), 'info');
+
+      // 1. Get original sound blob from IndexedDB
+      const soundBlob = await getAudioBlob(sound.id);
+      if (!soundBlob) {
+        throw new Error(state.language === 'en' ? 'Original audio blob not found' : 'Không tìm thấy dữ liệu âm thanh gốc');
+      }
+
+      // 2. Write temp audio file so Demucs Python worker can process it
+      const tempFilename = `track_${sound.id}_temp.wav`;
+      const arrayBuf = await soundBlob.arrayBuffer();
+      const bytes = Array.from(new Uint8Array(arrayBuf));
+      const tempAudioPath = await invokeTauri('save_temp_audio_file', {
+        filename: tempFilename,
+        data: bytes
+      });
+
+      // 3. Call Demucs AI engine
+      const sepResult = await invokeTauri('separate_vocals', {
+        audioPath: tempAudioPath
+      });
+
+      if (!sepResult || !sepResult.success || !sepResult.instrumental_path) {
+        throw new Error(sepResult?.error || (state.language === 'en' ? 'Separation failed' : 'Không tách được beat'));
+      }
+
+      // 4. Read back instrumental file bytes
+      const instBytes = await invokeTauri('read_binary_file', {
+        filePath: sepResult.instrumental_path
+      });
+
+      const instUint8 = new Uint8Array(instBytes);
+      const instBuffer = instUint8.buffer.slice(instUint8.byteOffset, instUint8.byteOffset + instUint8.byteLength);
+      const instBlob = new Blob([instBuffer], { type: 'audio/wav' });
+
+      // 5. Store in IndexedDB and load into audioEngine
+      await saveInstrumentalBlob(sound.id, instBlob);
+      await audioEngine.loadInstrumentalBuffer(sound.id, instBuffer);
+
+      sound.hasInstrumental = true;
+      sound.isSeparating = false;
+      saveStateToStorage();
+      renderInspector();
+      renderCuesStage();
+
+      showToast(t('toastSeparatingSuccess', { name: sound.name }), 'success');
+    } catch (err) {
+      console.error('Demucs separation error:', err);
+      sound.isSeparating = false;
+      renderInspector();
+      showToast(t('toastSeparatingError', { error: err.message || err }), 'error');
+    }
+  });
+
+  safeBind('insp-btn-play', 'click', () => {
+    const sound = getSelectedSound();
+    if (sound) toggleSoundPlayback(sound);
+  });
+
+  safeBind('insp-btn-delete', 'click', async () => {
+    await deleteSelectedSounds();
+  });
+
+  safeBind('batch-btn-delete', 'click', async () => {
+    await deleteSelectedSounds();
+  });
+
+  safeBind('batch-sound-row', 'change', (e) => {
+    const targetRow = parseInt(e.target.value, 10);
+    if (isNaN(targetRow)) return;
+    const sounds = getSelectedSounds();
+    const set = getActiveSet();
+    if (sounds.length > 0 && set) {
+      sounds.forEach(s => {
+        if (s.row !== targetRow) {
+          moveSound(s.id, targetRow, null, 'end');
+        }
+      });
+    }
+  });
+
+  safeBind('batch-sound-mode', 'change', (e) => {
+    const val = e.target.value;
+    if (!val) return;
+    const sounds = getSelectedSounds();
+    if (sounds.length > 0) {
+      sounds.forEach(s => s.playMode = val);
+      saveStateToStorage();
+      renderCuesStage();
+      renderInspector();
+    }
+  });
+
+  const batchFadeout = document.getElementById('batch-sound-fadeout');
+  const batchFadeoutVal = document.getElementById('batch-fadeout-val');
+  if (batchFadeout) {
+    batchFadeout.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      if (batchFadeoutVal) batchFadeoutVal.textContent = val.toFixed(1) + 's';
+      const sounds = getSelectedSounds();
+      sounds.forEach(s => s.fadeOut = val);
+      saveStateToStorage();
+    });
+  }
+
+  const batchVolume = document.getElementById('batch-sound-volume');
+  const batchVolumeVal = document.getElementById('batch-volume-val');
+  if (batchVolume) {
+    batchVolume.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      if (batchVolumeVal) batchVolumeVal.textContent = Math.round(val * 100) + '%';
+      const sounds = getSelectedSounds();
+      sounds.forEach(s => s.volume = val);
+      saveStateToStorage();
+    });
+  }
+
+  if (cuesStage) {
+    cuesStage.addEventListener('click', (e) => {
+      if (e.target.closest('.sound-tile') || e.target.closest('button') || e.target.closest('tr') || e.target.closest('input')) {
+        return;
+      }
+      clearSoundSelection();
+    });
+  }
+
+  // Inspector: Set changes
+  safeBind('insp-set-name', 'input', (e) => {
+    const set = getActiveSet();
+    if (set) {
+      set.name = e.target.value;
+      saveStateToStorage();
+      renderHeader();
+      renderSetsList();
+    }
+  });
+
+  safeBind('insp-set-default-mode', 'change', (e) => {
+    const set = getActiveSet();
+    if (set) {
+      set.defaultPlayMode = e.target.value;
+      saveStateToStorage();
+    }
+  });
+
+  safeBind('insp-set-default-fadeout', 'input', (e) => {
+    const set = getActiveSet();
+    if (set) {
+      set.defaultFadeOut = parseFloat(e.target.value);
+      const valEl = document.getElementById('insp-set-fadeout-val');
+      if (valEl) valEl.textContent = set.defaultFadeOut.toFixed(1) + 's';
+      saveStateToStorage();
+    }
+  });
+
+  safeBind('insp-set-notes', 'input', (e) => {
+    const set = getActiveSet();
+    if (set) {
+      set.notes = e.target.value;
+      saveStateToStorage();
+    }
+  });
+
+  // =========================================================================
+  // TOP PLAYER BAR & LIVE AUDIO SCRUBBER INTERACTIONS
+  // =========================================================================
+  const seekWrapper = document.getElementById('top-seek-bar-wrapper');
+  const seekHoverHint = document.getElementById('top-seek-hover-hint');
+  const seekFill = document.getElementById('top-seek-bar-fill');
+  const seekThumb = document.getElementById('top-seek-bar-thumb');
+  const timeCurrent = document.getElementById('top-time-current');
+
+  const handleSeekFromEvent = (e, commit = false) => {
+    const activeSound = getActiveOrSelectedSound();
+    if (!activeSound || !seekWrapper) return;
+    const duration = activeSound.duration || audioEngine.getSoundDuration(activeSound.id) || 1;
+    const rect = seekWrapper.getBoundingClientRect();
+    const clientX = e.clientX !== undefined ? e.clientX : (e.touches && e.touches[0] ? e.touches[0].clientX : 0);
+    const clampedX = Math.max(rect.left, Math.min(rect.right, clientX));
+    const ratio = Math.max(0, Math.min(1, (clampedX - rect.left) / rect.width));
+    const targetSeconds = ratio * duration;
+
+    // Visual update
+    if (seekFill) seekFill.style.width = `${ratio * 100}%`;
+    if (seekThumb) seekThumb.style.left = `${ratio * 100}%`;
+    if (timeCurrent) timeCurrent.textContent = formatTime(targetSeconds);
+
+    if (commit) {
+      audioEngine.seek(activeSound.id, targetSeconds);
+    }
+  };
+
+  if (seekWrapper) {
+    seekWrapper.addEventListener('mousemove', (e) => {
+      const activeSound = getActiveOrSelectedSound();
+      if (!activeSound || !seekHoverHint) return;
+      const duration = activeSound.duration || audioEngine.getSoundDuration(activeSound.id) || 1;
+      const rect = seekWrapper.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const hoverSec = ratio * duration;
+      seekHoverHint.textContent = formatTime(hoverSec);
+      seekHoverHint.style.left = `${ratio * 100}%`;
+      seekHoverHint.style.display = 'block';
+    });
+
+    seekWrapper.addEventListener('mouseleave', () => {
+      if (seekHoverHint) seekHoverHint.style.display = 'none';
+    });
+
+    seekWrapper.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      isScrubbingTop = true;
+      seekWrapper.classList.add('scrubbing');
+      handleSeekFromEvent(e, true);
+    });
+  }
+
+  window.addEventListener('mousemove', (e) => {
+    if (isScrubbingTop) {
+      handleSeekFromEvent(e, false);
+    }
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (isScrubbingTop) {
+      handleSeekFromEvent(e, true);
+      isScrubbingTop = false;
+      if (seekWrapper) seekWrapper.classList.remove('scrubbing');
+    }
+    // Restore draggable to true on all tiles after any mouseup
+    document.querySelectorAll('.sound-tile').forEach(t => {
+      t.draggable = true;
+      t.setAttribute('draggable', 'true');
+    });
+  });
+
+  // Top player quick control buttons
+  safeBind('top-btn-play', 'click', () => {
+    const sound = getActiveOrSelectedSound();
+    if (sound) {
+      toggleSoundPlayback(sound);
+      renderTopPlayerBar();
+    }
+  });
+
+  safeBind('top-btn-rw', 'click', () => {
+    const sound = getActiveOrSelectedSound();
+    if (sound) {
+      const current = audioEngine.getPlaybackTime(sound.id) || audioEngine.getPendingOffset(sound.id) || 0;
+      audioEngine.seek(sound.id, Math.max(0, current - 5));
+      renderTopPlayerBar();
+    }
+  });
+
+  safeBind('top-btn-ff', 'click', () => {
+    const sound = getActiveOrSelectedSound();
+    if (sound) {
+      const duration = sound.duration || audioEngine.getSoundDuration(sound.id) || 0;
+      const current = audioEngine.getPlaybackTime(sound.id) || audioEngine.getPendingOffset(sound.id) || 0;
+      audioEngine.seek(sound.id, Math.min(duration, current + 5));
+      renderTopPlayerBar();
+    }
+  });
+
+  safeBind('top-btn-loop', 'click', () => {
+    const sound = getActiveOrSelectedSound();
+    if (sound) {
+      sound.loop = !sound.loop;
+      saveStateToStorage();
+      renderTopPlayerBar();
+      renderInspector();
+    }
+  });
+
+  safeBind('top-player-track', 'click', () => {
+    const sound = getActiveOrSelectedSound();
+    if (sound) {
+      selectSound(sound.id, false);
+      const tile = document.getElementById(`tile-${sound.id}`);
+      if (tile) {
+        tile.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+  });
+
+  // =========================================================================
+  // AUDIO OUTPUT DEVICE SELECTION MODAL
+  // =========================================================================
+  const deviceModalOverlay = document.getElementById('audio-device-modal-overlay');
+  const devicesListEl = document.getElementById('audio-devices-list');
+  let tempSelectedDeviceId = 'default';
+  const deviceDropdownEl = document.getElementById('header-device-dropdown');
+  const quickDeviceListEl = document.getElementById('header-quick-device-list');
+
+  const getDeviceIcon = (label, isDefault = false) => {
+    const l = (label || '').toLowerCase();
+    if (l.includes('headphone') || l.includes('tai nghe') || l.includes('airpod') || l.includes('earpod') || l.includes('buds')) {
+      return '🎧';
+    }
+    if (l.includes('soundcard') || l.includes('interface') || l.includes('scarlett') || l.includes('focusrite') || l.includes('loopback') || l.includes('behringer') || l.includes('motu') || l.includes('universal audio')) {
+      return '🎛️';
+    }
+    if (l.includes('tv') || l.includes('display') || l.includes('hdmi') || l.includes('màn hình')) {
+      return '📺';
+    }
+    return '🔊';
+  };
+
+  const updateAudioDeviceLabel = async () => {
+    const btnText = document.getElementById('current-device-name');
+    const btnIcon = document.getElementById('current-device-icon');
+    if (!btnText) return;
+
+    const devices = await audioEngine.getAudioOutputDevices();
+    let currentId = state.audioDeviceId || audioEngine.getOutputDevice() || 'default';
+
+    // If currentId is 'default', find whichever device has isDefault: true
+    let activeDev = null;
+    if (currentId === 'default' || !currentId) {
+      activeDev = devices.find(d => d.isDefault) || devices[0];
+    } else {
+      activeDev = devices.find(d => String(d.deviceId) === String(currentId));
+      if (!activeDev) {
+        activeDev = devices.find(d => d.isDefault) || devices[0];
+      }
+    }
+
+    if (activeDev) {
+      btnText.textContent = activeDev.label || t('defaultDevice');
+      if (btnIcon) btnIcon.textContent = getDeviceIcon(activeDev.label, activeDev.isDefault);
+    } else {
+      btnText.textContent = t('defaultDevice');
+      if (btnIcon) btnIcon.textContent = '🔊';
+    }
+  };
+
+  const renderQuickDeviceDropdown = async () => {
+    if (!quickDeviceListEl) return;
+    quickDeviceListEl.innerHTML = `<div style="padding: 12px; text-align: center; font-size: 11px; color: var(--text-muted);">${state.language === 'en' ? 'Scanning macOS audio devices...' : 'Đang quét thiết bị macOS...'}</div>`;
+
+    const devices = await audioEngine.getAudioOutputDevices();
+    quickDeviceListEl.innerHTML = '';
+
+    const currentId = state.audioDeviceId || audioEngine.getOutputDevice() || 'default';
+
+    devices.forEach((dev) => {
+      const isSelected = (String(dev.deviceId) === String(currentId)) || (currentId === 'default' && dev.isDefault);
+      const icon = getDeviceIcon(dev.label, dev.isDefault);
+
+      const item = document.createElement('div');
+      item.className = 'header-device-item' + (isSelected ? ' active' : '');
+      item.dataset.deviceId = dev.deviceId;
+
+      item.innerHTML = `
+        <div class="header-device-item-left">
+          <span style="font-size: 15px; flex-shrink: 0;">${icon}</span>
+          <span class="header-device-item-name">${escapeHtml(dev.label)}</span>
+        </div>
+        ${isSelected ? '<span class="header-device-check">✓</span>' : ''}
+      `;
+
+      item.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        state.audioDeviceId = dev.deviceId;
+        await audioEngine.setOutputDevice(dev.deviceId);
+        saveUserSettings();
+        updateAudioDeviceLabel();
+        if (deviceDropdownEl) deviceDropdownEl.classList.remove('show');
+        showToast(t('deviceApplied', { name: dev.label }), 'success');
+      });
+
+      quickDeviceListEl.appendChild(item);
+    });
+  };
+
+  // Toggle quick device dropdown on button click
+  safeBind('btn-audio-device', 'click', (e) => {
+    e.stopPropagation();
+    if (!deviceDropdownEl) return;
+    const isShown = deviceDropdownEl.classList.contains('show');
+    if (!isShown) {
+      deviceDropdownEl.classList.add('show');
+      renderQuickDeviceDropdown();
+    } else {
+      deviceDropdownEl.classList.remove('show');
+    }
+  });
+
+  // Quick test chime in dropdown
+  safeBind('btn-quick-test-chime', 'click', (e) => {
+    e.stopPropagation();
+    audioEngine.playTestTone();
+  });
+
+  // Click outside to close dropdown
+  document.addEventListener('click', (e) => {
+    if (deviceDropdownEl && deviceDropdownEl.classList.contains('show')) {
+      if (!e.target.closest('#header-device-wrap')) {
+        deviceDropdownEl.classList.remove('show');
+      }
+    }
+  });
+
+  const renderDeviceOptionsList = (devices) => {
+    if (!devicesListEl) return;
+    devicesListEl.innerHTML = '';
+
+    devices.forEach((dev) => {
+      const isSelected = String(dev.deviceId) === String(tempSelectedDeviceId) ||
+                         (tempSelectedDeviceId === 'default' && dev.isDefault);
+      const item = document.createElement('div');
+      item.className = 'audio-device-option' + (isSelected ? ' active' : '');
+      item.dataset.deviceId = dev.deviceId;
+
+      const icon = getDeviceIcon(dev.label, dev.isDefault);
+
+      item.innerHTML = `
+        <div class="device-item-left">
+          <span class="device-item-icon">${icon}</span>
+          <span class="device-item-title">${escapeHtml(dev.label)}</span>
+        </div>
+        ${isSelected ? `<span class="device-item-active-tag">${state.language === 'en' ? '✓ Selected' : '✓ Đang chọn'}</span>` : ''}
+      `;
+
+      item.addEventListener('click', () => {
+        tempSelectedDeviceId = dev.deviceId;
+        renderDeviceOptionsList(devices);
+      });
+
+      devicesListEl.appendChild(item);
+    });
+  };
+
+  const openAudioDeviceModal = async () => {
+    if (deviceDropdownEl) deviceDropdownEl.classList.remove('show');
+    if (!deviceModalOverlay || !devicesListEl) return;
+    tempSelectedDeviceId = state.audioDeviceId || audioEngine.getOutputDevice() || 'default';
+    devicesListEl.innerHTML = `<div style="padding: 16px; text-align: center; color: var(--text-secondary);">${state.language === 'en' ? 'Scanning output devices...' : 'Đang tìm kiếm thiết bị...'}</div>`;
+    deviceModalOverlay.style.display = 'flex';
+
+    const devices = await audioEngine.getAudioOutputDevices();
+    renderDeviceOptionsList(devices);
+  };
+
+  safeBind('btn-open-device-modal', 'click', (e) => {
+    e.stopPropagation();
+    openAudioDeviceModal();
+  });
+
+  safeBind('menu-audio-device-action', 'click', () => {
+    openAudioDeviceModal();
+  });
+
+  safeBind('btn-close-device-modal', 'click', () => {
+    if (deviceModalOverlay) deviceModalOverlay.style.display = 'none';
+  });
+
+  safeBind('btn-test-audio-device', 'click', () => {
+    audioEngine.playTestTone();
+  });
+
+  safeBind('btn-save-device-modal', 'click', async () => {
+    if (deviceModalOverlay) deviceModalOverlay.style.display = 'none';
+    state.audioDeviceId = tempSelectedDeviceId;
+    await audioEngine.setOutputDevice(tempSelectedDeviceId);
+    saveUserSettings();
+    updateAudioDeviceLabel();
+    showToast(t('deviceApplied', { name: tempSelectedDeviceId }), 'success');
+  });
+
+  // Initialize audio device label on boot
+  updateAudioDeviceLabel();
+
+  // =========================================================================
+  // GLOBAL STAGE KEYBOARD MATRIX WITH REPEAT PREVENTION & MODAL ISOLATION
+  // =========================================================================
+  window.addEventListener('keydown', async (e) => {
+    // Dialog isolation: Enter confirms, Escape cancels
+    const dialogOverlay = document.getElementById('app-dialog-overlay');
+    if (dialogOverlay && dialogOverlay.classList.contains('active')) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeAppDialog(null);
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const inputWrap = document.getElementById('app-dialog-input-wrap');
+        const inputEl = document.getElementById('app-dialog-input');
+        if (inputWrap && inputWrap.style.display !== 'none' && inputEl) {
+          closeAppDialog(inputEl.value.trim());
+        } else {
+          closeAppDialog(true);
+        }
+        return;
+      }
+      return;
+    }
+
+    // Audio Device Modal: Escape closes
+    if (deviceModalOverlay && deviceModalOverlay.style.display !== 'none') {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        deviceModalOverlay.style.display = 'none';
+        return;
+      }
+    }
+
+    // 0. If Trimmer modal is open, let trimmer handle shortcuts (Undo/Redo, Space preview, Esc close)
+    if (handleTrimmerKeydown(e)) {
+      return;
+    }
+
+    // 1. Prevent key repeat bugs (holding a key won't spawn orphan audio nodes)
+    if (e.repeat) return;
+
+    // 2. Ignore if typing in text inputs or textareas
+    const tag = e.target.tagName.toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+      return;
+    }
+
+    // 2.1 Delete or Backspace key to delete selected sound(s)
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      const selected = getSelectedSounds();
+      if (selected.length > 0) {
+        e.preventDefault();
+        await deleteSelectedSounds();
+        return;
+      }
+    }
+
+    // 2.2 Cmd+A / Ctrl+A: Select all tracks in active set
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      const set = getActiveSet();
+      if (set && set.sounds.length > 0) {
+        state.selectedSoundIds = new Set(set.sounds.map(s => s.id));
+        state.selectedSoundId = set.sounds[0].id;
+        highlightSelectedTiles();
+        renderInspector();
+      }
+      return;
+    }
+
+    // 2.3 ArrowLeft / ArrowRight: Seek -5s / +5s on active sound
+    if (e.key === 'ArrowLeft' && !e.metaKey && !e.ctrlKey) {
+      const sound = getActiveOrSelectedSound();
+      if (sound) {
+        e.preventDefault();
+        const current = audioEngine.getPlaybackTime(sound.id) || audioEngine.getPendingOffset(sound.id) || 0;
+        audioEngine.seek(sound.id, Math.max(0, current - 5));
+        renderTopPlayerBar();
+        return;
+      }
+    }
+    if (e.key === 'ArrowRight' && !e.metaKey && !e.ctrlKey) {
+      const sound = getActiveOrSelectedSound();
+      if (sound) {
+        e.preventDefault();
+        const duration = sound.duration || audioEngine.getSoundDuration(sound.id) || 0;
+        const current = audioEngine.getPlaybackTime(sound.id) || audioEngine.getPendingOffset(sound.id) || 0;
+        audioEngine.seek(sound.id, Math.min(duration, current + 5));
+        renderTopPlayerBar();
+        return;
+      }
+    }
+
+    // 3. Quick Save .xas: Cmd+S or Ctrl+S (Silent save to existing file!)
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      const set = getActiveSet();
+      if (set) {
+        const success = await saveSetToXAS(set, getUserSettingsPayload(), false);
+        if (success) {
+          saveStateToStorage();
+          renderHeader();
+        }
+      }
+      return;
+    }
+
+    // 4. Save As .xas: Cmd+Shift+S or Ctrl+Shift+S
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      const set = getActiveSet();
+      if (set) {
+        const success = await saveSetToXAS(set, getUserSettingsPayload(), true);
+        if (success) {
+          saveStateToStorage();
+          renderHeader();
+        }
+      }
+      return;
+    }
+
+    // 2.9 Cmd+Q / Ctrl+Q: Quit Application
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'q') {
+      e.preventDefault();
+      try {
+        if (window.__TAURI__?.core?.invoke) {
+          await window.__TAURI__.core.invoke('exit_app');
+        } else {
+          window.close();
+        }
+      } catch (err) {
+        console.warn('Quit error:', err);
+        window.close();
+      }
+      return;
+    }
+
+    // 5. Open .xas: Cmd+O or Ctrl+O
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') {
+      e.preventDefault();
+      const result = await promptOpenXASFile();
+      if (result && result.set) {
+        applyOpenedSet(result.set, result.userSettings);
+      }
+      return;
+    }
+
+    // 6. Escape -> Exit Fullscreen if in fullscreen, otherwise Stop All
+    if (e.key === 'Escape') {
+      let isFull = !!document.fullscreenElement;
+      if (!isFull && window.__TAURI__?.core?.invoke) {
+        try {
+          isFull = await window.__TAURI__.core.invoke('is_fullscreen');
+        } catch {
+          isFull = false;
+        }
+      }
+      if (isFull) {
+        e.preventDefault();
+        try {
+          if (document.fullscreenElement) {
+            await document.exitFullscreen();
+          } else if (window.__TAURI__?.core?.invoke) {
+            await window.__TAURI__.core.invoke('set_fullscreen', { fullscreen: false });
+          }
+        } catch (err) {
+          console.warn('Exit fullscreen error:', err);
+        }
+        return;
+      }
+
+      e.preventDefault();
+      audioEngine.stopAll();
+      const set = getActiveSet();
+      if (set) set.sounds.forEach(s => updateTilePlaybackUI(s.id));
+      return;
+    }
+
+    // 7. Space -> Pause All
+    if (e.code === 'Space') {
+      e.preventDefault();
+      audioEngine.pauseAll();
+      const set = getActiveSet();
+      if (set) set.sounds.forEach(s => updateTilePlaybackUI(s.id));
+      return;
+    }
+
+    // 8. 'f' or 'F' -> Fade All
+    if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      audioEngine.fadeAll(2.0);
+      const set = getActiveSet();
+      if (set) set.sounds.forEach(s => updateTilePlaybackUI(s.id));
+      return;
+    }
+
+    // 9. Tab -> Toggle View
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      state.currentView = state.currentView === 'grid' ? 'list' : 'grid';
+      document.getElementById('btn-view-grid').classList.toggle('active', state.currentView === 'grid');
+      document.getElementById('btn-view-list').classList.toggle('active', state.currentView === 'list');
+      saveUserSettings();
+      renderCuesStage();
+      return;
+    }
+
+    // 10. Match Key in Physical Keyboard Matrix Rows
+    const key = e.key.toUpperCase();
+    const set = getActiveSet();
+    if (set) {
+      for (let r = 0; r < 4; r++) {
+        const col = ROW_HOTKEYS[r].indexOf(key);
+        if (col !== -1) {
+          const matchSound = set.sounds.find(s => s.row === r && s.col === col);
+          if (matchSound) {
+            e.preventDefault();
+            state.selectedSoundId = matchSound.id;
+            renderInspector();
+            highlightSelectedTile(matchSound.id);
+            toggleSoundPlayback(matchSound);
+            return;
+          }
+        }
+      }
+    }
+  });
+}
+
+function applyOpenedSet(importedSet, userSettings) {
+  // If userSettings present, restore them
+  if (userSettings) {
+    if (userSettings.triggerMode) state.triggerMode = userSettings.triggerMode;
+    if (userSettings.currentView) state.currentView = userSettings.currentView;
+    if (userSettings.theme) {
+      state.theme = userSettings.theme;
+      applyTheme(state.theme);
+    }
+    if (userSettings.language) {
+      state.language = userSettings.language;
+      applyLanguage(state.language);
+    }
+    if (userSettings.masterVolume !== undefined) {
+      audioEngine.setMasterVolume(userSettings.masterVolume);
+    }
+    syncSettingsUI();
+    saveUserSettings();
+  }
+
+  // Check if a Set with this id exists in state
+  const existingIdx = state.sets.findIndex(s => s.id === importedSet.id);
+  if (existingIdx !== -1) {
+    state.sets[existingIdx] = importedSet;
+  } else {
+    state.sets.push(importedSet);
+  }
+
+  state.activeSetId = importedSet.id;
+  state.selectedSoundId = null;
+  reindexRowHotkeys(importedSet);
+  saveStateToStorage();
+  renderAll();
+}
+
+// =========================================================================
+// AUDIO IMPORT
+// =========================================================================
+
+async function handleImportAudioFiles(files, targetRow = null) {
+  const set = getActiveSet();
+  if (!set) return;
+
+  for (const file of files) {
+    try {
+      const soundId = 'sound_' + Math.random().toString(36).substr(2, 9);
+      await saveAudioBlob(soundId, file);
+
+      const arrayBuffer = await file.arrayBuffer();
+      const decoded = await audioEngine.loadAudioBuffer(soundId, arrayBuffer);
+      const cleanName = file.name.replace(/\.[^/.]+$/, '');
+
+      // Determine which row to put this sound in
+      let chosenRow = targetRow !== null ? targetRow : 0;
+      if (targetRow === null) {
+        // Find first row that has fewer than 10 sounds
+        for (let r = 0; r < 4; r++) {
+          const count = set.sounds.filter(s => s.row === r).length;
+          if (count < 10) {
+            chosenRow = r;
+            break;
+          }
+        }
+      }
+
+      const existingInRow = set.sounds.filter(s => s.row === chosenRow).length;
+
+      set.sounds.push({
+        id: soundId,
+        row: chosenRow,
+        col: existingInRow,
+        name: cleanName,
+        hotkey: ROW_HOTKEYS[chosenRow][existingInRow] || '',
+        playMode: set.defaultPlayMode || 'solo',
+        fadeIn: 0,
+        fadeOut: set.defaultFadeOut || 1.5,
+        volume: 1.0,
+        loop: false,
+        duration: decoded.duration,
+        peaks: decoded.peaks
+      });
+
+      reindexRowHotkeys(set);
+    } catch (err) {
+      console.error(`Error importing file:`, err);
+      await showAppAlert({
+        title: state.language === 'en' ? 'Import Failed' : 'Lỗi nạp file',
+        message: (state.language === 'en' ? `Could not load file ` : `Không thể nạp file `) + file.name,
+        type: 'error'
+      });
+    }
+  }
+
+  saveStateToStorage();
+  renderCuesStage();
+  renderSetsList();
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+window.addEventListener('DOMContentLoaded', initApp);

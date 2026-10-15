@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Xiao Audio Stage - Live Event & Stage Audio Player</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <!-- Top Master Toolbar (Liquid Frosted Glass Header) -->
+    <!-- Top Master Toolbar (Apple Pro Native Application Header) -->
+    <header id="master-header">
+      <!-- Left: App Brand & Native Application Menubar -->
+      <div class="header-left">
+        <div class="app-brand" title="Xiao Audio Stage Pro">
+          <span class="app-brand-dot"></span>
+          <h1 class="app-title">Xiao Audio Stage</h1>
+        </div>
+
+        <!-- Application Menubar Dropdowns -->
+        <nav class="app-menubar" id="app-menubar">
+          <!-- Menu: Tệp (File) -->
+          <div class="menubar-item" data-menu="file">
+            <button class="menubar-btn" id="menu-btn-file">
+              <span data-i18n="menuFile">Tệp</span> <span class="menu-arrow">▾</span>
+            </button>
+            <div class="menubar-dropdown" id="dropdown-file">
+              <div class="menu-action-item" id="btn-save-xas" data-action="save-xas">
+                <span class="menu-item-icon">💾</span>
+                <span class="menu-item-text" data-i18n="saveXas">Lưu tệp .xas</span>
+                <kbd class="menu-shortcut">⌘S</kbd>
+              </div>
+              <div class="menu-action-item" id="btn-save-as-xas" data-action="save-as-xas">
+                <span class="menu-item-icon">📁</span>
+                <span class="menu-item-text" data-i18n="saveAsXas">Lưu tệp mới...</span>
+                <kbd class="menu-shortcut">⇧⌘S</kbd>
+              </div>
+              <div class="menu-action-item" id="btn-open-xas" data-action="open-xas">
+                <span class="menu-item-icon">📂</span>
+                <span class="menu-item-text" data-i18n="openXas">Mở tệp .xas</span>
+                <kbd class="menu-shortcut">⌘O</kbd>
+              </div>
+              <div class="menu-separator"></div>
+              <div class="menu-action-item" id="menu-item-add-audio" data-action="add-audio">
+                <span class="menu-item-icon">🎵</span>
+                <span class="menu-item-text" data-i18n="btnAddAudio">Thêm bài nhạc từ máy tính...</span>
+              </div>
+              <div class="menu-action-item" id="menu-item-demo-audio" data-action="demo-audio">
+                <span class="menu-item-icon">⚡</span>
+                <span class="menu-item-text" data-i18n="btnDemoSounds">Nạp bài nhạc mẫu sự kiện</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Menu: Phát nhạc (Playback) -->
+          <div class="menubar-item" data-menu="playback">
+            <button class="menubar-btn" id="menu-btn-playback">
+              <span data-i18n="menuPlayback">Phát nhạc</span> <span class="menu-arrow">▾</span>
+            </button>
+            <div class="menubar-dropdown" id="dropdown-playback">
+              <div class="menu-action-item" id="menu-pause-all-action" data-action="pause-all">
+                <span class="menu-item-icon">⏸</span>
+                <span class="menu-item-text" data-i18n="pauseAll">Tạm dừng tất cả</span>
+                <kbd class="menu-shortcut">Space</kbd>
+              </div>
+              <div class="menu-action-item" id="menu-stop-all-action" data-action="stop-all">
+                <span class="menu-item-icon">⏹</span>
+                <span class="menu-item-text" data-i18n="stopAll">Cắt âm toàn bộ (Stop All)</span>
+                <kbd class="menu-shortcut">Esc</kbd>
+              </div>
+              <div class="menu-action-item" id="menu-fade-all-action" data-action="fade-all">
+                <span class="menu-item-icon">📉</span>
+                <span class="menu-item-text" data-i18n="fadeAll">Giảm âm dần rồi tắt (Fade All)</span>
+                <kbd class="menu-shortcut">F</kbd>
+              </div>
+              <div class="menu-separator"></div>
+              <div class="menu-action-item" id="menu-audio-device-action" data-action="audio-device">
+                <span class="menu-item-icon">🔊</span>
+                <span class="menu-item-text" data-i18n="audioOutputDevice">Thiết bị âm thanh đầu ra...</span>
+              </div>
+              <div class="menu-separator"></div>
+              <div class="menu-action-item menu-check-item" id="menu-trigger-double" data-action="trigger-double">
+                <span class="menu-check-mark" id="check-trigger-double">✓</span>
+                <span class="menu-item-text" data-i18n="mouseDouble">Nháy đúp để phát</span>
+              </div>
+              <div class="menu-action-item menu-check-item" id="menu-trigger-single" data-action="trigger-single">
+                <span class="menu-check-mark" id="check-trigger-single"></span>
+                <span class="menu-item-text" data-i18n="mouseSingle">Nháy 1 lần để phát</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Menu: Giao diện (View) -->
+          <div class="menubar-item" data-menu="view">
+            <button class="menubar-btn" id="menu-btn-view">
+              <span data-i18n="menuView">Giao diện</span> <span class="menu-arrow">▾</span>
+            </button>
+            <div class="menubar-dropdown" id="dropdown-view">
+              <div class="menu-action-item" id="btn-toggle-theme" data-action="toggle-theme">
+                <span class="menu-item-icon" id="theme-icon">🌙</span>
+                <span class="menu-item-text" id="theme-btn-text">Chế độ Tối</span>
+              </div>
+              <div class="menu-action-item" id="btn-toggle-lang" data-action="toggle-lang">
+                <span class="menu-item-icon">🌐</span>
+                <span class="menu-item-text" id="lang-btn-text">Ngôn ngữ: Tiếng Việt</span>
+              </div>
+              <div class="menu-separator"></div>
+              <div class="menu-action-item" id="menu-view-grid-action" data-action="view-grid">
+                <span class="menu-item-icon">▦</span>
+                <span class="menu-item-text" data-i18n="btnViewGrid">Hiển thị dạng Lưới (Grid)</span>
+                <kbd class="menu-shortcut">Tab</kbd>
+              </div>
+              <div class="menu-action-item" id="menu-view-list-action" data-action="view-list">
+                <span class="menu-item-icon">☰</span>
+                <span class="menu-item-text" data-i18n="btnViewList">Hiển thị dạng Danh sách (List)</span>
+              </div>
+              <div class="menu-separator"></div>
+              <div class="menu-action-item" id="menu-toggle-sets-action" data-action="toggle-sets">
+                <span class="menu-item-icon">◫</span>
+                <span class="menu-item-text" data-i18n="btnToggleSets">Ẩn / Hiện cột Sets</span>
+              </div>
+              <div class="menu-action-item" id="menu-toggle-inspector-action" data-action="toggle-inspector">
+                <span class="menu-item-icon">◫</span>
+                <span class="menu-item-text" data-i18n="btnToggleInspector">Ẩn / Hiện cột Chi tiết</span>
+              </div>
+            </div>
+          </div>
+        </nav>
+      </div>
+
+      <!-- Center: Master Audio Scrubber / Top Player Bar (Balanced & Beautiful) -->
+      <div class="header-center">
+        <div class="top-player-bar" id="top-player-bar">
+          <div class="top-player-meta">
+            <div class="top-player-track" id="top-player-track" title="Nhấp để chuyển đến bài nhạc">
+              <span class="top-track-indicator" id="top-track-indicator"></span>
+              <span class="top-track-title" id="top-track-title" data-i18n="topPlayerReady">Sẵn sàng phát</span>
+              <span class="top-track-badge" id="top-track-badge">SOLO</span>
+            </div>
+            <div class="top-player-controls">
+              <button class="top-ctrl-btn" id="top-btn-rw" title="Lùi 5 giây (←)">⏮ -5s</button>
+              <button class="top-ctrl-btn top-ctrl-play" id="top-btn-play" title="Phát / Tạm dừng bài này">▶</button>
+              <button class="top-ctrl-btn" id="top-btn-ff" title="Tiến 5 giây (→)">+5s ⏭</button>
+              <button class="top-ctrl-btn" id="top-btn-loop" title="Lặp lại (Loop)">🔁</button>
+            </div>
+          </div>
+
+          <div class="top-player-timeline">
+            <span class="top-time-display" id="top-time-current">00:00.0</span>
+            <div class="top-seek-bar-wrapper" id="top-seek-bar-wrapper" title="Kéo hoặc nhấp để tua bài nhạc">
+              <div class="top-seek-bar-rail" id="top-seek-bar-rail">
+                <div class="top-seek-bar-fill" id="top-seek-bar-fill"></div>
+                <div class="top-seek-bar-thumb" id="top-seek-bar-thumb"></div>
+              </div>
+              <div class="top-seek-hover-hint" id="top-seek-hover-hint">00:00.0</div>
+            </div>
+            <span class="top-time-display top-time-total" id="top-time-total">00:00.0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Master Volume, Stereo VU Meter & macOS Menubar-style Audio Output Device Selector -->
+      <div class="header-right">
+        <!-- Master Output Volume Slider -->
+        <div class="master-slider-wrap" title="Master Output Volume">
+          <div class="master-slider-header">
+            <span class="master-slider-title" data-i18n="masterVolume">VOLUME</span>
+            <span id="master-volume-percent">100%</span>
+          </div>
+          <div class="master-slider-bar-wrap">
+            <input type="range" id="master-volume-slider" min="0" max="1.5" step="0.01" value="1.0" />
+          </div>
+        </div>
+
+        <!-- Stereo VU Meter -->
+        <div class="vu-meter" title="Master Stereo Output (L/R)">
+          <div class="vu-channel">
+            <span class="vu-tag">L</span>
+            <div class="vu-bar-bg"><div class="vu-bar" id="vu-left"></div></div>
+          </div>
+          <div class="vu-channel">
+            <span class="vu-tag">R</span>
+            <div class="vu-bar-bg"><div class="vu-bar" id="vu-right"></div></div>
+          </div>
+        </div>
+
+        <!-- Audio Output Device Selector (macOS Style, Replaces Emergency Buttons) -->
+        <div class="header-device-wrap" id="header-device-wrap">
+          <button class="header-device-btn" id="btn-audio-device" title="Thiết bị âm thanh đầu ra (như menu Mac)">
+            <span class="device-icon" id="current-device-icon">🔊</span>
+            <div class="device-btn-text-wrap">
+              <span class="device-btn-sub" data-i18n="audioOutputDevice">ĐẦU RA ÂM THANH</span>
+              <span class="device-name-short" id="current-device-name">Loa MacBook Air</span>
+            </div>
+            <span class="menu-arrow">▾</span>
+          </button>
+
+          <!-- macOS Control Center Style Audio Output Dropdown -->
+          <div class="header-device-dropdown" id="header-device-dropdown">
+            <div class="header-device-dropdown-header">
+              <span data-i18n="audioOutputDevice">Thiết bị âm thanh đầu ra</span>
+              <button class="device-chime-quick-btn" id="btn-quick-test-chime" title="Phát thử âm thanh qua thiết bị">🔔 Thử âm</button>
+            </div>
+            <div class="header-device-list" id="header-quick-device-list">
+              <!-- Dynamically populated via CoreAudio -->
+            </div>
+            <div class="header-device-footer">
+              <button class="device-more-settings-btn" id="btn-open-device-modal">
+                <span>⚙️</span> <span data-i18n="audioDeviceTitle">Cài đặt thiết bị nâng cao...</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Layout -->
+    <main id="app-workspace">
+      <!-- Left Panel: Sets (Liquid Frosted Glass Sidebar) -->
+      <aside id="sets-panel" class="sidebar">
+        <div class="sidebar-header">
+          <input type="text" id="search-sets-input" data-i18n-placeholder="searchSetsPlaceholder" placeholder="Tìm kiếm Set sự kiện..." />
+        </div>
+
+        <div class="sets-list-container">
+          <div class="section-title" data-i18n="setsSectionTitle">SETS SỰ KIỆN</div>
+          <ul id="sets-list" class="sets-list">
+            <!-- Dynamically populated -->
+          </ul>
+        </div>
+
+        <div class="sidebar-footer">
+          <button class="action-btn" id="btn-new-set" data-i18n="newSetBtn">+ Thêm Set</button>
+          <button class="action-btn action-btn-muted" id="btn-delete-set" data-i18n="deleteSetBtn">Xóa Set</button>
+        </div>
+      </aside>
+
+      <!-- Center Panel: Cues / Sounds (Dynamic Expanding Rows) -->
+      <section id="cues-stage">
+        <!-- Stage Drop Overlay for Finder / File Explorer files -->
+        <div id="drop-overlay" class="drop-overlay">
+          <div class="drop-message" data-i18n="dropOverlayMsg">Thả file âm thanh từ Finder / Explorer vào Hàng bạn muốn</div>
+        </div>
+
+        <!-- Dynamic Expanding Rows Grid View -->
+        <div id="grid-view" class="stage-rows-container">
+          <!-- Dynamically populated with 4 Rows: Hàng 1 (1->0), Hàng 2 (Q->P), Hàng 3 (A->L), Hàng 4 (Z->M) -->
+        </div>
+
+        <!-- List View Container (Hidden by default) -->
+        <div id="list-view" class="cues-list-view" style="display: none;">
+          <table class="cues-table">
+            <thead>
+              <tr>
+                <th style="width: 70px;" data-i18n="thRowKey">Hàng / Phím</th>
+                <th style="width: 60px;" data-i18n="thStatus">Trạng thái</th>
+                <th data-i18n="thTrack">Tên bài hát / Âm thanh</th>
+                <th style="width: 150px;" data-i18n="thMode">Chế độ phát</th>
+                <th style="width: 120px;" data-i18n="thFade">Fade In / Out</th>
+                <th style="width: 100px;" data-i18n="thDuration">Thời lượng</th>
+                <th style="width: 140px;" data-i18n="thActions">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="list-table-body">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Right Panel: Inspector Details (Liquid Frosted Glass Inspector) -->
+      <aside id="inspector-panel" class="sidebar">
+        <!-- Section A: When a Sound is selected -->
+        <div id="sound-inspector" class="inspector-section" style="display: none;">
+          <div class="inspector-header">
+            <h3 data-i18n="soundInspectorTitle">Chi tiết bài hát</h3>
+            <span class="inspector-badge" id="insp-sound-key-badge">1</span>
+          </div>
+
+          <div class="inspector-body">
+            <div class="field-group">
+              <label for="insp-sound-name" data-i18n="inspSoundName">Tên hiển thị</label>
+              <input type="text" id="insp-sound-name" />
+            </div>
+
+            <div class="field-group">
+              <label for="insp-sound-row" data-i18n="inspSoundRow">Thuộc Hàng phím</label>
+              <select id="insp-sound-row">
+                <option value="0" data-i18n="rowOption1">Hàng 1 (Phím 1 → 0)</option>
+                <option value="1" data-i18n="rowOption2">Hàng 2 (Phím Q → P)</option>
+                <option value="2" data-i18n="rowOption3">Hàng 3 (Phím A → L)</option>
+                <option value="3" data-i18n="rowOption4">Hàng 4 (Phím Z → M)</option>
+              </select>
+            </div>
+
+            <!-- SOUND COLOR PALETTE -->
+            <div class="field-group">
+              <label data-i18n="inspSoundColor">Màu sắc bài hát</label>
+              <div class="color-palette-wrap" id="insp-sound-colors"></div>
+            </div>
+
+            <!-- TRIM BUTTON -->
+            <div class="field-group">
+              <button class="stage-btn stage-btn-primary trim-open-btn" id="insp-btn-open-trim" data-i18n="btnOpenTrim">
+                ✂ Cắt / Trim bài nhạc (Đầu, Đuôi, Giữa)
+              </button>
+            </div>
+
+            <!-- KEY DIFFERENTIATOR FEATURE -->
+            <div class="field-group highlight-group">
+              <label for="insp-sound-mode" data-i18n="inspSoundMode">Chế độ dừng / phát (Playback Mode)</label>
+              <select id="insp-sound-mode">
+                <option value="solo" data-i18n="optSolo">Solo: Tự dừng bài khác khi phát bài này</option>
+                <option value="overlap" data-i18n="optOverlap">Overlap: Chạy song song (chồng âm)</option>
+                <option value="next" data-i18n="optNext">Next: Tự động chạy tiếp bài kế tiếp</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <div class="label-with-val">
+                <label for="insp-sound-fadein" data-i18n="inspFadeIn">Fade In (Nhỏ đến To)</label>
+                <span id="insp-fadein-val">0.0s</span>
+              </div>
+              <input type="range" id="insp-sound-fadein" min="0" max="5" step="0.5" value="0" />
+            </div>
+
+            <div class="field-group">
+              <div class="label-with-val">
+                <label for="insp-sound-fadeout" data-i18n="inspFadeOut">Fade Out (To đến Nhỏ khi Dừng)</label>
+                <span id="insp-fadeout-val">1.5s</span>
+              </div>
+              <input type="range" id="insp-sound-fadeout" min="0" max="6" step="0.5" value="1.5" />
+            </div>
+
+            <div class="field-group">
+              <div class="label-with-val">
+                <label for="insp-sound-volume" data-i18n="inspVolume">Âm lượng riêng</label>
+                <span id="insp-volume-val">100%</span>
+              </div>
+              <input type="range" id="insp-sound-volume" min="0" max="1.5" step="0.05" value="1.0" />
+            </div>
+
+            <div class="field-group-checkbox">
+              <label>
+                <input type="checkbox" id="insp-sound-loop" />
+                <span data-i18n="inspLoop">Lặp lại liên tục (Loop)</span>
+              </label>
+            </div>
+
+            <!-- VOCAL SEPARATION (AI KARAOKE) -->
+            <div class="field-group karaoke-inspector-card" id="karaoke-inspector-card">
+              <div class="karaoke-card-header">
+                <span class="karaoke-card-icon">🎙️</span>
+                <span class="karaoke-card-title" data-i18n="inspKaraokeTitle">Tách Vocal / Beat (Karaoke AI)</span>
+              </div>
+              <div class="karaoke-card-status" id="karaoke-status-badge">
+                <span class="karaoke-dot" id="karaoke-dot"></span>
+                <span id="karaoke-status-text" data-i18n="inspKaraokeNotSeparated">Chưa tách Vocal cho bài này</span>
+              </div>
+              <div class="karaoke-card-actions">
+                <button class="stage-btn stage-btn-soft karaoke-btn-separate" id="btn-separate-vocals" data-i18n="inspKaraokeSeparateBtn">
+                  ⚡ Tách Vocal & Beat bằng AI
+                </button>
+                <div class="karaoke-toggle-wrap" id="karaoke-toggle-wrap">
+                  <label class="karaoke-switch">
+                    <input type="checkbox" id="insp-sound-karaoke" />
+                    <span class="karaoke-slider"></span>
+                  </label>
+                  <span class="karaoke-toggle-label" data-i18n="inspKaraokeToggle">Bật chế độ Karaoke (Bỏ lời ca sĩ)</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="field-group-actions">
+              <button class="stage-btn" id="insp-btn-play" data-i18n="btnTestPlay">Phát thử</button>
+              <button class="stage-btn stage-btn-danger" id="insp-btn-delete" data-i18n="btnDeleteSound">Xóa bài này</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section C: When Multiple Sounds are selected (⌘/Ctrl + Click) -->
+        <div id="batch-inspector" class="inspector-section" style="display: none;">
+          <div class="inspector-header">
+            <h3 id="batch-inspector-title">Tùy chỉnh nhiều bài</h3>
+            <span class="inspector-badge" id="batch-sound-count-badge">0 bài</span>
+          </div>
+
+          <div class="inspector-body">
+            <div class="field-hint" id="batch-inspector-hint" style="margin-bottom: 6px;">
+              Tùy chỉnh hàng loạt cho các bài hát đang được chọn.
+            </div>
+
+            <!-- BATCH ROW MOVE -->
+            <div class="field-group">
+              <label for="batch-sound-row">Chuyển sang Hàng phím</label>
+              <select id="batch-sound-row">
+                <option value="" selected>-- Giữ nguyên hoặc chọn hàng --</option>
+                <option value="0">Hàng 1 (Phím 1 → 0)</option>
+                <option value="1">Hàng 2 (Phím Q → P)</option>
+                <option value="2">Hàng 3 (Phím A → L)</option>
+                <option value="3">Hàng 4 (Phím Z → M)</option>
+              </select>
+            </div>
+
+            <!-- BATCH SOUND COLOR PALETTE -->
+            <div class="field-group">
+              <label>Đổi màu hàng loạt</label>
+              <div class="color-palette-wrap" id="batch-sound-colors"></div>
+            </div>
+
+            <!-- BATCH PLAYBACK MODE -->
+            <div class="field-group highlight-group">
+              <label for="batch-sound-mode">Chế độ dừng / phát hàng loạt</label>
+              <select id="batch-sound-mode">
+                <option value="" selected>-- Giữ nguyên hoặc chọn chế độ --</option>
+                <option value="solo">Solo: Tự dừng bài khác khi phát bài này</option>
+                <option value="overlap">Overlap: Chạy song song (chồng âm)</option>
+                <option value="next">Next: Tự động chạy tiếp bài kế tiếp</option>
+              </select>
+            </div>
+
+            <!-- BATCH FADE OUT -->
+            <div class="field-group">
+              <div class="label-with-val">
+                <label for="batch-sound-fadeout">Fade Out đồng loạt</label>
+                <span id="batch-fadeout-val">1.5s</span>
+              </div>
+              <input type="range" id="batch-sound-fadeout" min="0" max="6" step="0.5" value="1.5" />
+            </div>
+
+            <!-- BATCH VOLUME -->
+            <div class="field-group">
+              <div class="label-with-val">
+                <label for="batch-sound-volume">Âm lượng đồng loạt</label>
+                <span id="batch-volume-val">100%</span>
+              </div>
+              <input type="range" id="batch-sound-volume" min="0" max="1.5" step="0.05" value="1.0" />
+            </div>
+
+            <!-- BATCH ACTIONS -->
+            <div class="field-group-actions" style="margin-top: 10px;">
+              <button class="stage-btn stage-btn-danger" id="batch-btn-delete" style="width: 100%;">
+                🗑️ Xóa tất cả bài đã chọn (Phím Delete)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section B: When Set is selected (No sound selected) -->
+        <div id="set-inspector" class="inspector-section">
+          <div class="inspector-header">
+            <h3 data-i18n="setInspectorTitle">Cài đặt Set</h3>
+          </div>
+
+          <div class="inspector-body">
+            <div class="field-group">
+              <label for="insp-set-name" data-i18n="inspSetName">Tên Set sự kiện</label>
+              <input type="text" id="insp-set-name" />
+            </div>
+
+            <!-- SET COLOR PALETTE -->
+            <div class="field-group">
+              <label data-i18n="inspSetColor">Màu nhận diện Set</label>
+              <div class="color-palette-wrap" id="insp-set-colors"></div>
+            </div>
+
+            <div class="field-group">
+              <label for="insp-set-default-mode" data-i18n="inspSetDefaultMode">Chế độ phát mặc định của Set</label>
+              <select id="insp-set-default-mode">
+                <option value="solo" data-i18n="optSolo">Solo: Mặc định tự dừng bài khác</option>
+                <option value="overlap" data-i18n="optOverlap">Overlap: Mặc định chạy đè bài</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <div class="label-with-val">
+                <label for="insp-set-default-fadeout" data-i18n="inspSetDefaultFadeOut">Fade Out mặc định khi ngắt bài</label>
+                <span id="insp-set-fadeout-val">1.5s</span>
+              </div>
+              <input type="range" id="insp-set-default-fadeout" min="0" max="5" step="0.5" value="1.5" />
+            </div>
+
+            <div class="field-group">
+              <label for="insp-set-notes" data-i18n="inspSetNotes">Ghi chú kịch bản / Timeline (Set Notes)</label>
+              <textarea id="insp-set-notes" rows="8" placeholder="Nhập ghi chú cho MC, thời điểm bấm nhạc, kịch bản chương trình..."></textarea>
+            </div>
+
+            <div class="keyboard-legend">
+              <div class="legend-title" id="legend-title-text">HƯỚNG DẪN PHÍM TẮT THEO HÀNG</div>
+              <ul class="legend-list" id="legend-list-ul">
+                <li><kbd>1</kbd> .. <kbd>0</kbd> : Hàng 1 (Tối đa 10 ô)</li>
+                <li><kbd>Q</kbd> .. <kbd>P</kbd> : Hàng 2 (Tối đa 10 ô)</li>
+                <li><kbd>A</kbd> .. <kbd>L</kbd> : Hàng 3 (Tối đa 10 ô)</li>
+                <li><kbd>Z</kbd> .. <kbd>M</kbd> : Hàng 4 (Tối đa 10 ô)</li>
+                <li><kbd>Space</kbd> : Tạm dừng / Tiếp tục tất cả</li>
+                <li><kbd>Esc</kbd> : Stop All (Cắt âm toàn bộ)</li>
+                <li><kbd>F</kbd> : Fade All (Nhỏ dần rồi tắt)</li>
+                <li><kbd>⌘S</kbd> : Lưu tệp .xas</li>
+                <li><kbd>Tab</kbd> : Đổi dạng Lưới / Danh sách</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Bottom Toolbar (Liquid Frosted Glass Footer) -->
+    <footer id="master-footer">
+      <div class="footer-left">
+        <button class="footer-toggle-btn" id="btn-toggle-sets" data-i18n="footerToggleSets">Ẩn/Hiện Sets</button>
+      </div>
+
+      <div class="footer-center">
+        <input type="file" id="file-input-audio" multiple accept="audio/*" style="display: none;" />
+        <input type="file" id="file-input-xas" accept=".xas,application/json" style="display: none;" />
+        <button class="footer-btn footer-btn-primary" id="btn-add-audio-file" data-i18n="footerAddAudio">+ Thêm bài hát</button>
+        <button class="footer-btn" id="btn-demo-sounds" data-i18n="footerDemoSounds">Nạp bài mẫu sự kiện</button>
+
+        <div class="view-switcher">
+          <button class="view-btn active" id="btn-view-grid">Lưới (Grid)</button>
+          <button class="view-btn" id="btn-view-list">Danh sách (List)</button>
+        </div>
+      </div>
+
+      <div class="footer-right">
+        <button class="footer-toggle-btn" id="btn-toggle-inspector" data-i18n="footerToggleInspector">Ẩn/Hiện Chi tiết</button>
+      </div>
+    </footer>
+
+    <!-- INTERACTIVE AUDIO TRIMMER MODAL -->
+    <div id="trimmer-modal" class="modal-overlay" style="display: none;">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div class="modal-title-wrap">
+            <h2 id="trimmer-sound-title" data-i18n="trimmerDefaultTitle">Cắt âm thanh</h2>
+            <span id="trimmer-duration-badge" class="modal-badge">00:00.0</span>
+          </div>
+          <button class="modal-close-btn" id="trimmer-btn-close">×</button>
+        </div>
+
+        <div class="modal-body">
+          <!-- Mode Tabs -->
+          <div class="trimmer-tabs">
+            <button class="trim-tab-btn active" id="tab-trim-ends" data-i18n="tabTrimEnds">✂ Cắt đầu & đuôi (Giữ lại đoạn giữa)</button>
+            <button class="trim-tab-btn" id="tab-trim-middle" data-i18n="tabTrimMiddle">✂ Cắt bỏ đoạn giữa (Tự ghép đầu và đuôi)</button>
+          </div>
+
+          <!-- Waveform Canvas Interactive Area -->
+          <div class="trimmer-waveform-wrap" id="trimmer-wave-wrap">
+            <canvas id="trimmer-canvas"></canvas>
+            <div class="trimmer-range-highlight" id="trimmer-range-hl"></div>
+            <div class="trimmer-playhead" id="trimmer-playhead"></div>
+
+            <!-- Start & End Draggable Handles -->
+            <div class="trimmer-handle handle-start" id="handle-start">
+              <span class="handle-tag">ĐẦU</span>
+              <span class="handle-time" id="handle-start-time">00:00.0</span>
+            </div>
+            <div class="trimmer-handle handle-end" id="handle-end">
+              <span class="handle-tag">ĐUÔI</span>
+              <span class="handle-time" id="handle-end-time">00:00.0</span>
+            </div>
+          </div>
+
+          <!-- Time Info Bar -->
+          <div class="trimmer-time-bar">
+            <div class="time-item" id="time-item-in">Điểm đầu: <strong id="val-trim-start">00:00.0</strong></div>
+            <div class="time-item" id="time-item-out">Điểm đuôi: <strong id="val-trim-end">00:00.0</strong></div>
+            <div class="time-item" id="time-item-sel">Thời lượng đoạn chọn: <strong id="val-trim-selected-len">00:00.0</strong></div>
+            <div class="time-item" id="time-item-res">Sau khi cắt: <strong id="val-trim-result-len" style="color: var(--accent-purple);">00:00.0</strong></div>
+          </div>
+
+          <!-- Trimmer Action Toolbar -->
+          <div class="trimmer-toolbar">
+            <div class="trimmer-playback-tools">
+              <button class="stage-btn" id="trim-btn-play-all" data-i18n="btnPlayAll">▶ Nghe toàn bài</button>
+              <button class="stage-btn stage-btn-warning" id="trim-btn-play-selection" data-i18n="btnPlaySel">▶ Nghe đoạn chọn</button>
+              <button class="stage-btn stage-btn-danger" id="trim-btn-stop" data-i18n="btnStopPreview">⏹ Dừng</button>
+            </div>
+
+            <div class="trimmer-action-tools">
+              <button class="stage-btn stage-btn-primary" id="trim-btn-apply-cut" data-i18n="btnApplyCut">✂ Cắt ngay</button>
+              <button class="stage-btn" id="trim-btn-undo" data-i18n="btnUndo" title="Phím tắt: ⌘Z">↩ Hoàn tác (Undo)</button>
+              <button class="stage-btn" id="trim-btn-redo" data-i18n="btnRedo" title="Phím tắt: ⌘⇧Z">↪ Làm lại (Redo)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <span class="history-status" id="trim-history-status">Lịch sử: 0 bước</span>
+          <div class="modal-footer-actions">
+            <button class="stage-btn" id="trim-btn-cancel" data-i18n="btnCancel">Hủy bỏ</button>
+            <button class="stage-btn stage-btn-primary" id="trim-btn-save-sound" data-i18n="btnSaveSound">Lưu & Áp dụng</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Audio Output Device Selection Modal -->
+    <div class="app-dialog-overlay" id="audio-device-modal-overlay" style="display: none;">
+      <div class="app-dialog-card" id="audio-device-modal-card" style="max-width: 520px; text-align: left;">
+        <div class="app-dialog-header" style="justify-content: space-between; align-items: center; display: flex; margin-bottom: 16px;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span style="font-size: 24px;">🔊</span>
+            <h3 class="app-dialog-title" style="margin: 0;" data-i18n="audioDeviceTitle">Thiết bị âm thanh đầu ra</h3>
+          </div>
+          <button class="stage-btn-icon-close" id="btn-close-device-modal" style="background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-secondary); line-height: 1;">✕</button>
+        </div>
+        <p class="app-dialog-message" style="margin-bottom: 16px; font-size: 13px;" data-i18n="audioDeviceDesc">
+          Chọn cổng ra âm thanh cho loa sân khấu, tai nghe hoặc soundcard ngoài:
+        </p>
+        <div class="audio-devices-list" id="audio-devices-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; margin-bottom: 20px;">
+          <!-- Dynamically populated via JS -->
+        </div>
+        <div class="app-dialog-actions" style="justify-content: space-between; display: flex; align-items: center;">
+          <button class="stage-btn stage-btn-soft" id="btn-test-audio-device" style="display: flex; align-items: center; gap: 6px;">
+            <span>🔔</span> <span data-i18n="btnTestAudio">Phát thử âm thanh</span>
+          </button>
+          <button class="stage-btn stage-btn-primary" id="btn-save-device-modal" data-i18n="dialogConfirm">
+            Xác nhận
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- In-App Centered Modal Dialog (Replacing native browser alert / confirm / prompt) -->
+    <div id="app-dialog-overlay" class="app-dialog-overlay" style="display: none;">
+      <div class="app-dialog-card" id="app-dialog-card">
+        <div class="app-dialog-icon-wrap" id="app-dialog-icon-wrap">
+          <span class="app-dialog-icon" id="app-dialog-icon">⚠️</span>
+        </div>
+        <div class="app-dialog-content">
+          <h3 class="app-dialog-title" id="app-dialog-title">Xác nhận thao tác</h3>
+          <p class="app-dialog-message" id="app-dialog-message">Nội dung xác nhận</p>
+          <div class="app-dialog-input-wrap" id="app-dialog-input-wrap" style="display: none;">
+            <input type="text" id="app-dialog-input" class="app-dialog-input" spellcheck="false" autocomplete="off" />
+          </div>
+        </div>
+        <div class="app-dialog-actions" id="app-dialog-actions">
+          <button class="app-dialog-btn app-dialog-btn-cancel" id="app-dialog-btn-cancel">Hủy</button>
+          <button class="app-dialog-btn app-dialog-btn-confirm" id="app-dialog-btn-confirm">Xác nhận</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

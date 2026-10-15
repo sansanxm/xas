@@ -1,0 +1,48 @@
+mod audio_device;
+mod demucs_service;
+
+use audio_device::{get_audio_output_devices, set_audio_output_device};
+use demucs_service::{check_vocal_separation_cache, separate_vocals, save_temp_audio_file, read_binary_file};
+
+#[tauri::command]
+fn exit_app(app_handle: tauri::AppHandle) {
+  app_handle.exit(0);
+}
+
+#[tauri::command]
+async fn is_fullscreen(window: tauri::Window) -> Result<bool, String> {
+  window.is_fullscreen().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_fullscreen(window: tauri::Window, fullscreen: bool) -> Result<(), String> {
+  window.set_fullscreen(fullscreen).map_err(|e| e.to_string())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+  tauri::Builder::default()
+    .invoke_handler(tauri::generate_handler![
+      get_audio_output_devices,
+      set_audio_output_device,
+      separate_vocals,
+      check_vocal_separation_cache,
+      save_temp_audio_file,
+      read_binary_file,
+      exit_app,
+      is_fullscreen,
+      set_fullscreen,
+    ])
+    .setup(|app| {
+      if cfg!(debug_assertions) {
+        app.handle().plugin(
+          tauri_plugin_log::Builder::default()
+            .level(log::LevelFilter::Info)
+            .build(),
+        )?;
+      }
+      Ok(())
+    })
+    .run(tauri::generate_context!())
+    .expect("error while building tauri application");
+}
