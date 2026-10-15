@@ -124,6 +124,7 @@ const state = {
   currentView: 'grid',       // 'grid' | 'list'
   triggerMode: 'double',     // 'double' (default) | 'single'
   theme: 'light',            // 'light' | 'dark'
+  accentColor: 'purple',     // 'purple' | 'blue' | 'green' | 'amber' | 'stealth'
   language: 'vi',            // 'vi' | 'en'
   searchFilter: '',
   audioDeviceId: 'default'
@@ -330,6 +331,7 @@ function loadUserSettings() {
       if (parsed.triggerMode) state.triggerMode = parsed.triggerMode;
       if (parsed.currentView) state.currentView = parsed.currentView;
       if (parsed.theme) state.theme = parsed.theme;
+      if (parsed.accentColor) state.accentColor = parsed.accentColor;
       if (parsed.language) state.language = parsed.language;
       if (parsed.audioDeviceId) {
         state.audioDeviceId = parsed.audioDeviceId;
@@ -344,6 +346,7 @@ function loadUserSettings() {
   }
 
   applyTheme(state.theme);
+  applyAccentColor(state.accentColor || 'purple');
   applyLanguage(state.language);
 }
 
@@ -353,6 +356,7 @@ function saveUserSettings() {
     triggerMode: state.triggerMode,
     currentView: state.currentView,
     theme: state.theme,
+    accentColor: state.accentColor || 'purple',
     language: state.language,
     masterVolume: currentVol,
     audioDeviceId: state.audioDeviceId || 'default'
@@ -366,6 +370,7 @@ function getUserSettingsPayload() {
     triggerMode: state.triggerMode,
     currentView: state.currentView,
     theme: state.theme,
+    accentColor: state.accentColor || 'purple',
     language: state.language,
     masterVolume: currentVol,
     audioDeviceId: state.audioDeviceId || 'default'
@@ -388,6 +393,22 @@ export function applyTheme(theme) {
   if (themeIcon) {
     themeIcon.textContent = theme === 'dark' ? '☀' : '🌙';
   }
+}
+
+export function applyAccentColor(accent) {
+  const validAccents = ['purple', 'blue', 'green', 'amber', 'stealth'];
+  const chosen = validAccents.includes(accent) ? accent : 'purple';
+  state.accentColor = chosen;
+
+  // Remove existing accent classes
+  validAccents.forEach(acc => {
+    document.body.classList.remove(`accent-${acc}`);
+    const checkEl = document.getElementById(`check-accent-${acc}`);
+    if (checkEl) checkEl.style.visibility = (acc === chosen) ? 'visible' : 'hidden';
+  });
+
+  // Apply new accent class
+  document.body.classList.add(`accent-${chosen}`);
 }
 
 export function applyLanguage(lang) {
@@ -1990,6 +2011,19 @@ function setupEventListeners() {
     saveUserSettings();
   });
 
+  // Accent Color Theme Switcher
+  document.querySelectorAll('[data-action="set-accent"]').forEach(item => {
+    item.addEventListener('click', () => {
+      const accent = item.dataset.accent;
+      if (accent) {
+        applyAccentColor(accent);
+        saveUserSettings();
+        // Close menu
+        document.querySelectorAll('.menubar-item').forEach(m => m.classList.remove('active'));
+      }
+    });
+  });
+
   // Language Switcher (Vietnamese / English)
   safeBind('btn-toggle-lang', 'click', () => {
     state.language = state.language === 'vi' ? 'en' : 'vi';
@@ -3097,6 +3131,10 @@ function applyOpenedSet(importedSet, userSettings) {
     if (userSettings.theme) {
       state.theme = userSettings.theme;
       applyTheme(state.theme);
+    }
+    if (userSettings.accentColor) {
+      state.accentColor = userSettings.accentColor;
+      applyAccentColor(state.accentColor);
     }
     if (userSettings.language) {
       state.language = userSettings.language;

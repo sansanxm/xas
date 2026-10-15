@@ -2475,9 +2475,82 @@ body.dark-mode {
   --accent-purple-hover: #C4B5FD;
   --accent-purple-light: rgba(167, 139, 250, 0.18);
   --accent-purple-wave: #DDD6FE;
+  --accent-glow: rgba(167, 139, 250, 0.35);
 
   background: radial-gradient(circle at 50% 0%, #151D2E 0%, #060910 100%);
   color: var(--text-main);
+}
+
+/* ========================================================
+   ACCENT COLOR THEMES: BLUE, GREEN, AMBER, STEALTH
+   ======================================================== */
+
+/* Ocean Blue */
+body.accent-blue {
+  --accent-purple: #0284C7;
+  --accent-purple-hover: #0369A1;
+  --accent-purple-light: #E0F2FE;
+  --accent-purple-wave: #38BDF8;
+  --accent-glow: rgba(56, 189, 248, 0.35);
+}
+body.dark-mode.accent-blue {
+  --accent-purple: #38BDF8;
+  --accent-purple-hover: #7DD3FC;
+  --accent-purple-light: rgba(56, 189, 248, 0.18);
+  --accent-purple-wave: #BAE6FD;
+  --accent-glow: rgba(56, 189, 248, 0.4);
+  background: radial-gradient(circle at 50% 0%, #0C1E38 0%, #040914 100%);
+}
+
+/* Emerald Green */
+body.accent-green {
+  --accent-purple: #059669;
+  --accent-purple-hover: #047857;
+  --accent-purple-light: #D1FAE5;
+  --accent-purple-wave: #34D399;
+  --accent-glow: rgba(52, 211, 153, 0.35);
+}
+body.dark-mode.accent-green {
+  --accent-purple: #34D399;
+  --accent-purple-hover: #6EE7B7;
+  --accent-purple-light: rgba(52, 211, 153, 0.18);
+  --accent-purple-wave: #A7F3D0;
+  --accent-glow: rgba(52, 211, 153, 0.4);
+  background: radial-gradient(circle at 50% 0%, #0B241B 0%, #030D0A 100%);
+}
+
+/* Amber Sunset */
+body.accent-amber {
+  --accent-purple: #D97706;
+  --accent-purple-hover: #B45309;
+  --accent-purple-light: #FEF3C7;
+  --accent-purple-wave: #FBBF24;
+  --accent-glow: rgba(251, 191, 36, 0.35);
+}
+body.dark-mode.accent-amber {
+  --accent-purple: #FBBF24;
+  --accent-purple-hover: #FCD34D;
+  --accent-purple-light: rgba(251, 191, 36, 0.18);
+  --accent-purple-wave: #FDE68A;
+  --accent-glow: rgba(251, 191, 36, 0.4);
+  background: radial-gradient(circle at 50% 0%, #2A1C0A 0%, #0E0903 100%);
+}
+
+/* Midnight Stealth */
+body.accent-stealth {
+  --accent-purple: #475569;
+  --accent-purple-hover: #334155;
+  --accent-purple-light: #F1F5F9;
+  --accent-purple-wave: #94A3B8;
+  --accent-glow: rgba(148, 163, 184, 0.3);
+}
+body.dark-mode.accent-stealth {
+  --accent-purple: #94A3B8;
+  --accent-purple-hover: #CBD5E1;
+  --accent-purple-light: rgba(148, 163, 184, 0.18);
+  --accent-purple-wave: #E2E8F0;
+  --accent-glow: rgba(148, 163, 184, 0.35);
+  background: radial-gradient(circle at 50% 0%, #181E29 0%, #0A0D12 100%);
 }
 
 /* Header */
@@ -2489,14 +2562,14 @@ body.dark-mode #master-header {
 
 body.dark-mode .app-title {
   color: #FFFFFF;
-  text-shadow: 0 2px 10px rgba(167, 139, 250, 0.3);
+  text-shadow: 0 2px 10px var(--accent-glow, rgba(167, 139, 250, 0.3));
 }
 
 body.dark-mode .current-set-breadcrumb {
-  background: rgba(167, 139, 250, 0.15);
-  color: #DDD6FE;
+  background: var(--accent-purple-light);
+  color: var(--accent-purple-wave);
   border: none !important;
-  box-shadow: 0 0 10px rgba(167, 139, 250, 0.2);
+  box-shadow: 0 0 10px var(--accent-glow, rgba(167, 139, 250, 0.2));
 }
 
 body.dark-mode .toolbar-label {
@@ -2552,15 +2625,15 @@ body.dark-mode .stage-btn:hover {
 }
 
 body.dark-mode .stage-btn-primary {
-  background: linear-gradient(135deg, #7C3AED 0%, #6366F1 100%);
+  background: var(--accent-purple);
   color: #FFFFFF;
   border: none !important;
-  box-shadow: 0 2px 10px rgba(124, 58, 237, 0.4);
+  box-shadow: 0 2px 10px var(--accent-glow, rgba(124, 58, 237, 0.4));
 }
 
 body.dark-mode .stage-btn-primary:hover {
-  background: linear-gradient(135deg, #8B5CF6 0%, #4F46E5 100%);
-  box-shadow: 0 4px 16px rgba(124, 58, 237, 0.6);
+  background: var(--accent-purple-hover);
+  box-shadow: 0 4px 16px var(--accent-glow, rgba(124, 58, 237, 0.6));
 }
 
 body.dark-mode .stage-btn-danger {
@@ -2636,8 +2709,8 @@ body.dark-mode .set-shortcut-badge {
 }
 
 body.dark-mode .set-item.active .set-shortcut-badge {
-  background: rgba(167, 139, 250, 0.25);
-  color: #EDE9FE;
+  background: var(--accent-purple-light);
+  color: var(--accent-purple-wave);
 }
 
 body.dark-mode .sidebar-footer {
@@ -2669,8 +2742,8 @@ body.dark-mode .stage-row-title {
 }
 
 body.dark-mode .stage-row-key-hint {
-  background: rgba(167, 139, 250, 0.18);
-  color: #DDD6FE;
+  background: var(--accent-purple-light);
+  color: var(--accent-purple-wave);
   border: none !important;
   border-radius: 8px;
 }
@@ -2737,7 +2810,7 @@ body.dark-mode .sound-tile:hover {
 body.dark-mode .sound-tile.selected {
   outline: none !important;
   border: none !important;
-  box-shadow: 0 0 0 2.5px var(--tile-custom-color, #A78BFA), 0 0 20px rgba(139, 92, 246, 0.35), 0 8px 24px rgba(0, 0, 0, 0.6) !important;
+  box-shadow: 0 0 0 2.5px var(--tile-custom-color, var(--accent-purple)), 0 0 20px var(--accent-glow, rgba(139, 92, 246, 0.35)), 0 8px 24px rgba(0, 0, 0, 0.6) !important;
 }
 
 body.dark-mode .sound-tile.playing {
@@ -2829,8 +2902,8 @@ body.dark-mode .inspector-header h3 {
 }
 
 body.dark-mode .inspector-badge {
-  background: rgba(167, 139, 250, 0.2);
-  color: #DDD6FE;
+  background: var(--accent-purple-light);
+  color: var(--accent-purple-wave);
   border: none !important;
   border-radius: 6px;
 }
@@ -2851,7 +2924,7 @@ body.dark-mode .inspector-body textarea {
 body.dark-mode .inspector-body input[type="text"]:focus,
 body.dark-mode .inspector-body select:focus,
 body.dark-mode .inspector-body textarea:focus {
-  box-shadow: 0 0 0 2px #8B5CF6, 0 4px 16px rgba(139, 92, 246, 0.25);
+  box-shadow: 0 0 0 2px var(--accent-purple), 0 4px 16px var(--accent-glow, rgba(139, 92, 246, 0.25));
 }
 
 body.dark-mode .inspector-body select option {
@@ -2860,7 +2933,7 @@ body.dark-mode .inspector-body select option {
 }
 
 body.dark-mode .highlight-group {
-  background: rgba(167, 139, 250, 0.08);
+  background: var(--accent-purple-light);
   border: none !important;
   border-radius: 12px;
 }
@@ -2874,7 +2947,7 @@ body.dark-mode .keyboard-legend {
 }
 
 body.dark-mode .legend-title {
-  color: #A78BFA;
+  color: var(--accent-purple-wave);
 }
 
 body.dark-mode .legend-list {
@@ -2916,7 +2989,7 @@ body.dark-mode .cues-table tr:hover {
 }
 
 body.dark-mode .cues-table tr.selected {
-  background: rgba(167, 139, 250, 0.18);
+  background: var(--accent-purple-light);
 }
 
 /* Footer in Dark Mode */
