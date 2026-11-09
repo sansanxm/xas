@@ -1872,6 +1872,69 @@ body.dark-mode .karaoke-slider {
   user-select: none;
 }
 
+/* Karaoke Storage Folder Section */
+.karaoke-folder-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(139, 92, 246, 0.2);
+}
+
+.karaoke-folder-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.karaoke-folder-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.karaoke-folder-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stage-btn-xs {
+  padding: 3px 7px !important;
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  border-radius: 6px !important;
+  line-height: 1.2 !important;
+  cursor: pointer;
+}
+
+.karaoke-folder-path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  color: var(--text-secondary);
+  background: rgba(0, 0, 0, 0.04);
+  padding: 5px 8px;
+  border-radius: 6px;
+  word-break: break-all;
+  white-space: normal;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+body.dark-mode .karaoke-folder-path {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.karaoke-folder-path:hover {
+  color: var(--accent-purple);
+  border-color: var(--accent-purple);
+  background: rgba(139, 92, 246, 0.08);
+}
+
 /* Sound tile Karaoke indicator */
 .tile-karaoke-badge {
   position: absolute;

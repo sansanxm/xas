@@ -2,7 +2,10 @@ mod audio_device;
 mod demucs_service;
 
 use audio_device::{get_audio_output_devices, set_audio_output_device};
-use demucs_service::{check_vocal_separation_cache, separate_vocals, save_temp_audio_file, read_binary_file};
+use demucs_service::{
+  check_vocal_separation_cache, separate_vocals, save_temp_audio_file, read_binary_file,
+  get_default_vocal_dir, open_directory, choose_vocal_folder
+};
 
 #[tauri::command]
 fn exit_app(app_handle: tauri::AppHandle) {
@@ -29,6 +32,9 @@ pub fn run() {
       check_vocal_separation_cache,
       save_temp_audio_file,
       read_binary_file,
+      get_default_vocal_dir,
+      open_directory,
+      choose_vocal_folder,
       exit_app,
       is_fullscreen,
       set_fullscreen,

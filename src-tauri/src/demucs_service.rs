@@ -11,7 +11,7 @@ pub struct SeparationResult {
     pub error: Option<String>,
 }
 
-fn get_app_cache_dir() -> PathBuf {
+fn get_default_cache_dir() -> PathBuf {
     if let Some(home) = dirs::home_dir() {
         let dir = home.join("Library/Application Support/com.xiao.audiostage/vocal_separation_cache");
         let _ = std::fs::create_dir_all(&dir);
@@ -21,6 +21,19 @@ fn get_app_cache_dir() -> PathBuf {
         let _ = std::fs::create_dir_all(&dir);
         dir
     }
+}
+
+fn resolve_target_dir(custom_dir: Option<String>) -> PathBuf {
+    if let Some(ref path_str) = custom_dir {
+        let trimmed = path_str.trim();
+        if !trimmed.is_empty() {
+            let p = PathBuf::from(trimmed);
+            if p.exists() || std::fs::create_dir_all(&p).is_ok() {
+                return p;
+            }
+        }
+    }
+    get_default_cache_dir()
 }
 
 fn find_python_worker() -> Option<PathBuf> {
@@ -58,29 +71,43 @@ fn find_worker_script() -> Option<PathBuf> {
 }
 
 #[tauri::command]
-pub async fn separate_vocals(audio_path: String) -> Result<SeparationResult, String> {
+pub async fn separate_vocals(audio_path: String, custom_dir: Option<String>) -> Result<SeparationResult, String> {
     let input_path = Path::new(&audio_path);
     if !input_path.exists() {
         return Err(format!("Input audio file not found: {}", audio_path));
     }
 
-    let cache_dir = get_app_cache_dir();
+    let target_dir = resolve_target_dir(custom_dir);
     let file_stem = input_path.file_stem().and_then(|s| s.to_str()).unwrap_or("track");
-    let instrumental_cached = cache_dir.join(format!("{}_instrumental.wav", file_stem));
-    let vocals_cached = cache_dir.join(format!("{}_vocals.wav", file_stem));
+    let instrumental_primary = target_dir.join(format!("{}_Instrument.wav", file_stem));
+    let vocals_primary = target_dir.join(format!("{}_Vocal.wav", file_stem));
+    let instrumental_legacy = target_dir.join(format!("{}_instrumental.wav", file_stem));
+    let vocals_legacy = target_dir.join(format!("{}_vocals.wav", file_stem));
+
+    let inst_found = if instrumental_primary.exists() {
+        Some(instrumental_primary.clone())
+    } else if instrumental_legacy.exists() {
+        Some(instrumental_legacy.clone())
+    } else {
+        None
+    };
 
     // Instant return if already separated and cached!
-    if instrumental_cached.exists() {
-        if let Ok(meta) = instrumental_cached.metadata() {
+    if let Some(inst_path) = inst_found {
+        if let Ok(meta) = inst_path.metadata() {
             if meta.len() > 1000 {
+                let voc_found = if vocals_primary.exists() {
+                    Some(vocals_primary.to_string_lossy().to_string())
+                } else if vocals_legacy.exists() {
+                    Some(vocals_legacy.to_string_lossy().to_string())
+                } else {
+                    None
+                };
+
                 return Ok(SeparationResult {
                     success: true,
-                    instrumental_path: Some(instrumental_cached.to_string_lossy().to_string()),
-                    vocals_path: if vocals_cached.exists() {
-                        Some(vocals_cached.to_string_lossy().to_string())
-                    } else {
-                        None
-                    },
+                    instrumental_path: Some(inst_path.to_string_lossy().to_string()),
+                    vocals_path: voc_found,
                     cached: true,
                     error: None,
                 });
@@ -100,13 +127,13 @@ pub async fn separate_vocals(audio_path: String) -> Result<SeparationResult, Str
 
     // Run separation in background thread
     let audio_path_clone = audio_path.clone();
-    let cache_dir_clone = cache_dir.clone();
+    let target_dir_clone = target_dir.clone();
     
     let res = tokio::task::spawn_blocking(move || {
         let mut cmd = Command::new(&python_bin);
         cmd.arg(&script_path)
            .arg(&audio_path_clone)
-           .arg(&cache_dir_clone)
+           .arg(&target_dir_clone)
            .arg("htdemucs");
 
         // Add static ffmpeg bin if present
@@ -157,16 +184,28 @@ pub async fn separate_vocals(audio_path: String) -> Result<SeparationResult, Str
             }
         }
 
-        // Fallback: check if files exist in cache dir
-        if instrumental_cached.exists() {
+        // Fallback: check if files exist in target dir
+        let inst_fallback = if instrumental_primary.exists() {
+            Some(instrumental_primary)
+        } else if instrumental_legacy.exists() {
+            Some(instrumental_legacy)
+        } else {
+            None
+        };
+
+        if let Some(inst_p) = inst_fallback {
+            let voc_p = if vocals_primary.exists() {
+                Some(vocals_primary.to_string_lossy().to_string())
+            } else if vocals_legacy.exists() {
+                Some(vocals_legacy.to_string_lossy().to_string())
+            } else {
+                None
+            };
+
             Ok(SeparationResult {
                 success: true,
-                instrumental_path: Some(instrumental_cached.to_string_lossy().to_string()),
-                vocals_path: if vocals_cached.exists() {
-                    Some(vocals_cached.to_string_lossy().to_string())
-                } else {
-                    None
-                },
+                instrumental_path: Some(inst_p.to_string_lossy().to_string()),
+                vocals_path: voc_p,
                 cached: false,
                 error: None,
             })
@@ -181,16 +220,25 @@ pub async fn separate_vocals(audio_path: String) -> Result<SeparationResult, Str
 }
 
 #[tauri::command]
-pub fn check_vocal_separation_cache(audio_path: String) -> Option<String> {
+pub fn check_vocal_separation_cache(audio_path: String, custom_dir: Option<String>) -> Option<String> {
     let input_path = Path::new(&audio_path);
-    let cache_dir = get_app_cache_dir();
+    let target_dir = resolve_target_dir(custom_dir);
     let file_stem = input_path.file_stem().and_then(|s| s.to_str()).unwrap_or("track");
-    let instrumental_cached = cache_dir.join(format!("{}_instrumental.wav", file_stem));
+    let primary = target_dir.join(format!("{}_Instrument.wav", file_stem));
+    let legacy = target_dir.join(format!("{}_instrumental.wav", file_stem));
 
-    if instrumental_cached.exists() {
-        if let Ok(meta) = instrumental_cached.metadata() {
+    let inst_path = if primary.exists() {
+        Some(primary)
+    } else if legacy.exists() {
+        Some(legacy)
+    } else {
+        None
+    };
+
+    if let Some(p) = inst_path {
+        if let Ok(meta) = p.metadata() {
             if meta.len() > 1000 {
-                return Some(instrumental_cached.to_string_lossy().to_string());
+                return Some(p.to_string_lossy().to_string());
             }
         }
     }
@@ -199,8 +247,8 @@ pub fn check_vocal_separation_cache(audio_path: String) -> Option<String> {
 
 #[tauri::command]
 pub fn save_temp_audio_file(filename: String, data: Vec<u8>) -> Result<String, String> {
-    let cache_dir = get_app_cache_dir();
-    let file_path = cache_dir.join(&filename);
+    let default_dir = get_default_cache_dir();
+    let file_path = default_dir.join(&filename);
     std::fs::write(&file_path, data)
         .map_err(|e| format!("Failed to write temp audio file: {}", e))?;
     Ok(file_path.to_string_lossy().to_string())
@@ -210,4 +258,114 @@ pub fn save_temp_audio_file(filename: String, data: Vec<u8>) -> Result<String, S
 pub fn read_binary_file(file_path: String) -> Result<Vec<u8>, String> {
     std::fs::read(&file_path)
         .map_err(|e| format!("Failed to read binary file {}: {}", file_path, e))
+}
+
+#[tauri::command]
+pub fn get_default_vocal_dir() -> String {
+    get_default_cache_dir().to_string_lossy().to_string()
+}
+
+#[tauri::command]
+pub fn open_directory(path: String) -> Result<(), String> {
+    let p = Path::new(&path);
+    if !p.exists() {
+        let _ = std::fs::create_dir_all(p);
+    }
+    
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| format!("Failed to open folder: {}", e))?;
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("explorer")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| format!("Failed to open folder: {}", e))?;
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        Command::new("xdg-open")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| format!("Failed to open folder: {}", e))?;
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn choose_vocal_folder() -> Result<Option<String>, String> {
+    tokio::task::spawn_blocking(|| {
+        #[cfg(target_os = "macos")]
+        {
+            let script = r#"tell application "System Events"
+                activate
+            end tell
+            set chosenFolder to choose folder with prompt "Chọn thư mục lưu nhạc đã tách lời (Instrument & Vocal):"
+            return POSIX path of chosenFolder"#;
+            
+            let output = Command::new("osascript")
+                .arg("-e")
+                .arg(script)
+                .output();
+
+            match output {
+                Ok(out) => {
+                    if out.status.success() {
+                        let res = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                        // Remove trailing slash if present
+                        let clean = res.trim_end_matches('/').to_string();
+                        if !clean.is_empty() {
+                            return Ok(Some(clean));
+                        }
+                    }
+                    Ok(None)
+                }
+                Err(e) => Err(format!("Failed to run folder picker: {}", e)),
+            }
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            let script = r#"
+Add-Type -AssemblyName System.Windows.Forms
+$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+$dialog.Description = "Chọn thư mục lưu nhạc đã tách lời (Instrument & Vocal)"
+$dialog.ShowNewFolderButton = $true
+if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+    Write-Output $dialog.SelectedPath
+}
+"#;
+            let output = Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                .output();
+
+            match output {
+                Ok(out) => {
+                    if out.status.success() {
+                        let res = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                        let clean = res.trim_end_matches(['\\', '/']).to_string();
+                        if !clean.is_empty() {
+                            return Ok(Some(clean));
+                        }
+                    }
+                    Ok(None)
+                }
+                Err(e) => Err(format!("Failed to run PowerShell folder picker: {}", e)),
+            }
+        }
+
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            Ok(None)
+        }
+    })
+    .await
+    .map_err(|e| format!("Picker task error: {}", e))?
 }

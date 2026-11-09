@@ -127,8 +127,42 @@ const state = {
   accentColor: 'purple',     // 'purple' | 'blue' | 'green' | 'amber' | 'stealth'
   language: 'vi',            // 'vi' | 'en'
   searchFilter: '',
-  audioDeviceId: 'default'
+  audioDeviceId: 'default',
+  customVocalDir: ''
 };
+
+// Helper to invoke Tauri commands consistently
+async function invokeTauri(cmd, args) {
+  if (window.__TAURI__?.core?.invoke) {
+    return window.__TAURI__.core.invoke(cmd, args);
+  } else if (window.__TAURI_INTERNALS__?.invoke) {
+    return window.__TAURI_INTERNALS__.invoke(cmd, args);
+  } else {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke(cmd, args);
+    } catch (e) {
+      console.warn('Tauri invoke not available:', cmd, e);
+      return null;
+    }
+  }
+}
+
+let cachedDefaultVocalDir = '';
+async function getEffectiveVocalDir() {
+  if (state.customVocalDir && state.customVocalDir.trim()) {
+    return state.customVocalDir.trim();
+  }
+  if (!cachedDefaultVocalDir) {
+    try {
+      const def = await invokeTauri('get_default_vocal_dir');
+      if (def) cachedDefaultVocalDir = def;
+    } catch (e) {
+      console.warn('Could not get default vocal dir:', e);
+    }
+  }
+  return cachedDefaultVocalDir || '~/Library/Application Support/com.xiao.audiostage/vocal_separation_cache';
+}
 
 // Tracking Drag & Drop & Top Scrubber
 let draggedSoundId = null;
@@ -337,6 +371,9 @@ function loadUserSettings() {
         state.audioDeviceId = parsed.audioDeviceId;
         audioEngine.setOutputDevice(parsed.audioDeviceId);
       }
+      if (parsed.customVocalDir !== undefined) {
+        state.customVocalDir = parsed.customVocalDir;
+      }
       if (parsed.masterVolume !== undefined) {
         audioEngine.setMasterVolume(parsed.masterVolume);
       }
@@ -359,7 +396,8 @@ function saveUserSettings() {
     accentColor: state.accentColor || 'purple',
     language: state.language,
     masterVolume: currentVol,
-    audioDeviceId: state.audioDeviceId || 'default'
+    audioDeviceId: state.audioDeviceId || 'default',
+    customVocalDir: state.customVocalDir || ''
   };
   localStorage.setItem(USER_SETTINGS_KEY, JSON.stringify(payload));
 }
@@ -373,7 +411,8 @@ function getUserSettingsPayload() {
     accentColor: state.accentColor || 'purple',
     language: state.language,
     masterVolume: currentVol,
-    audioDeviceId: state.audioDeviceId || 'default'
+    audioDeviceId: state.audioDeviceId || 'default',
+    customVocalDir: state.customVocalDir || ''
   };
 }
 
@@ -1667,6 +1706,14 @@ function renderInspector() {
         : (hasInst ? '🔄 ' + (state.language === 'en' ? 'Re-separate Beat AI' : 'Tách lại Beat AI') : t('inspKaraokeSeparateBtn'));
     }
 
+    // Update vocal folder display
+    const folderDisplay = document.getElementById('karaoke-folder-display');
+    if (folderDisplay) {
+      getEffectiveVocalDir().then(dir => {
+        if (folderDisplay) folderDisplay.textContent = dir;
+      });
+    }
+
     const playBtn = document.getElementById('insp-btn-play');
     if (playBtn) playBtn.textContent = audioEngine.isPlaying(sound.id) ? t('btnStop') : t('btnTestPlay');
   } else if (set) {
@@ -2404,18 +2451,6 @@ function setupEventListeners() {
     const sound = getSelectedSound();
     if (!sound || sound.isSeparating) return;
 
-    // Helper to invoke Tauri
-    const invokeTauri = async (cmd, args) => {
-      if (window.__TAURI__?.core?.invoke) {
-        return window.__TAURI__.core.invoke(cmd, args);
-      } else if (window.__TAURI_INTERNALS__?.invoke) {
-        return window.__TAURI_INTERNALS__.invoke(cmd, args);
-      } else {
-        const { invoke } = await import('@tauri-apps/api/core');
-        return invoke(cmd, args);
-      }
-    };
-
     try {
       sound.isSeparating = true;
       renderInspector();
@@ -2427,8 +2462,11 @@ function setupEventListeners() {
         throw new Error(state.language === 'en' ? 'Original audio blob not found' : 'Không tìm thấy dữ liệu âm thanh gốc');
       }
 
-      // 2. Write temp audio file so Demucs Python worker can process it
-      const tempFilename = `track_${sound.id}_temp.wav`;
+      // 2. Clean track name to use as safe filename for separated stems
+      const rawName = (sound.name || `track_${sound.id}`).trim();
+      const sanitizedName = rawName.replace(/[/\\?%*:|"<>]/g, '_');
+      const tempFilename = `${sanitizedName}_temp.wav`;
+
       const arrayBuf = await soundBlob.arrayBuffer();
       const bytes = Array.from(new Uint8Array(arrayBuf));
       const tempAudioPath = await invokeTauri('save_temp_audio_file', {
@@ -2436,9 +2474,10 @@ function setupEventListeners() {
         data: bytes
       });
 
-      // 3. Call Demucs AI engine
+      // 3. Call Demucs AI engine with custom directory if set
       const sepResult = await invokeTauri('separate_vocals', {
-        audioPath: tempAudioPath
+        audioPath: tempAudioPath,
+        customDir: state.customVocalDir ? state.customVocalDir.trim() : null
       });
 
       if (!sepResult || !sepResult.success || !sepResult.instrumental_path) {
@@ -2471,6 +2510,50 @@ function setupEventListeners() {
       renderInspector();
       showToast(t('toastSeparatingError', { error: err.message || err }), 'error');
     }
+  });
+
+  // Karaoke custom folder actions
+  safeBind('btn-open-vocal-folder', 'click', async () => {
+    try {
+      const dir = await getEffectiveVocalDir();
+      await invokeTauri('open_directory', { path: dir });
+    } catch (e) {
+      showToast('Không thể mở thư mục: ' + (e.message || e), 'error');
+    }
+  });
+
+  safeBind('karaoke-folder-display', 'click', async () => {
+    try {
+      const dir = await getEffectiveVocalDir();
+      await invokeTauri('open_directory', { path: dir });
+    } catch (e) {
+      showToast('Không thể mở thư mục: ' + (e.message || e), 'error');
+    }
+  });
+
+  safeBind('btn-change-vocal-folder', 'click', async () => {
+    try {
+      const chosen = await invokeTauri('choose_vocal_folder');
+      if (chosen) {
+        state.customVocalDir = chosen;
+        saveUserSettings();
+        const display = document.getElementById('karaoke-folder-display');
+        if (display) display.textContent = chosen;
+        showToast((state.language === 'en' ? 'Vocal folder updated: ' : 'Đã cập nhật thư mục lưu: ') + chosen, 'success');
+      }
+    } catch (e) {
+      console.error('Choose folder error:', e);
+      showToast('Lỗi chọn thư mục: ' + (e.message || e), 'error');
+    }
+  });
+
+  safeBind('btn-reset-vocal-folder', 'click', async () => {
+    state.customVocalDir = '';
+    saveUserSettings();
+    const dir = await getEffectiveVocalDir();
+    const display = document.getElementById('karaoke-folder-display');
+    if (display) display.textContent = dir;
+    showToast(state.language === 'en' ? 'Reset to default storage folder' : 'Đã khôi phục về thư mục lưu mặc định', 'info');
   });
 
   safeBind('insp-btn-play', 'click', () => {
