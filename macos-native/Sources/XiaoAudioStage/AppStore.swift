@@ -15,6 +15,7 @@ struct ToastMessage: Identifiable, Equatable {
 
 enum SidebarUtilityModal: String, Identifiable {
     case update
+    case license
     case shortcuts
     case systemSettings
     var id: String { rawValue }
@@ -35,6 +36,7 @@ final class AppStore: ObservableObject {
     @Published var showInspector: Bool = true
     @Published var activeSidebarModal: SidebarUtilityModal? = nil
     @Published var availableUpdateManifest: UpdateManifest? = nil
+    @Published var licenseEval: XASLicenseEvaluation = LicenseManager.shared.loadCurrentEvaluation()
 
     var presentTrimmerHandler: ((SoundCue) -> Void)? = nil
 
@@ -221,9 +223,74 @@ final class AppStore: ObservableObject {
         }
     }
 
+    // MARK: - License & Free-Tier Rules
+
+    var isLicensed: Bool { licenseEval.isActivated }
+
+    func isRowLocked(_ row: Int) -> Bool {
+        !isLicensed && row > 0
+    }
+
+    func isSoundUnlocked(_ cue: SoundCue) -> Bool {
+        if isLicensed { return true }
+        guard cue.row == 0, let set = activeSet else { return false }
+        let row0 = set.sounds.filter { $0.row == 0 }
+        guard let pos = row0.firstIndex(where: { $0.id == cue.id }) else { return false }
+        return pos < LicenseManager.freeMaxRow1Tracks
+    }
+
+    func openLicenseModal() {
+        activeSidebarModal = .license
+    }
+
+    @discardableResult
+    func activateLicense(_ key: String) -> (ok: Bool, message: String) {
+        let res = LicenseManager.shared.activate(licenseKey: key)
+        licenseEval = res.evaluation
+        if res.ok {
+            showToast(res.message, style: .success)
+        } else {
+            showToast(res.message, style: .error)
+        }
+        return (res.ok, res.message)
+    }
+
+    func deactivateLicense() {
+        licenseEval = LicenseManager.shared.deactivate()
+        showToast(lang == .vi ? "Đã chuyển về Bản Miễn phí." : "Switched to Free mode.", style: .info)
+    }
+
+    func refreshLicense() {
+        licenseEval = LicenseManager.shared.loadCurrentEvaluation()
+    }
+
     // MARK: - Sounds CRUD
 
     func importAudioFiles(toRow row: Int = 0) {
+        refreshLicense()
+        if !isLicensed && row > 0 {
+            showToast(
+                lang == .vi
+                    ? "Bản miễn phí chỉ dùng được Hàng 1 (tối đa 3 bài). Kích hoạt bản quyền để mở Hàng \(row + 1)!"
+                    : "Free version only unlocks Row 1 (max 3 tracks). Activate license to unlock Row \(row + 1)!",
+                style: .error
+            )
+            openLicenseModal()
+            return
+        }
+        let existingCount = soundsInRow(row).count
+        let limit = isLicensed ? 10 : LicenseManager.freeMaxRow1Tracks
+        if existingCount >= limit {
+            showToast(
+                isLicensed
+                    ? (lang == .vi ? "Hàng \(row + 1) đã đủ tối đa 10 bài." : "Row \(row + 1) is full (max 10 tracks).")
+                    : (lang == .vi ? "Bản miễn phí chỉ dùng tối đa 3 bài ở Hàng 1. Kích hoạt Pro để thêm không giới hạn!" : "Free version is limited to 3 tracks in Row 1. Activate Pro to unlock!"),
+                style: .error
+            )
+            if !isLicensed { openLicenseModal() }
+            return
+        }
+
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -238,12 +305,42 @@ final class AppStore: ObservableObject {
 
     func addAudioURLs(_ urls: [URL], toRow row: Int) {
         guard let idx = activeSetIndex else { return }
+        refreshLicense()
+        if !isLicensed && row > 0 {
+            showToast(
+                lang == .vi
+                    ? "Hàng \(row + 1) đang bị khóa ở bản Miễn phí. Vui lòng kích hoạt bản quyền!"
+                    : "Row \(row + 1) is locked in Free version. Please activate a license!",
+                style: .error
+            )
+            openLicenseModal()
+            return
+        }
+
+        let currentInRow = sets[idx].sounds.filter { $0.row == row }.count
+        let limit = isLicensed ? 10 : LicenseManager.freeMaxRow1Tracks
+        let availableSlots = max(0, limit - currentInRow)
+
+        guard availableSlots > 0 else {
+            showToast(
+                isLicensed
+                    ? (lang == .vi ? "Hàng \(row + 1) đã đầy (tối đa 10 bài)." : "Row \(row + 1) is full (max 10 tracks).")
+                    : (lang == .vi ? "Bản miễn phí chỉ dùng tối đa 3 bài cho Hàng 1. Kích hoạt Pro để mở khóa!" : "Free plan allows max 3 tracks in Row 1. Activate Pro to unlock!"),
+                style: .error
+            )
+            if !isLicensed { openLicenseModal() }
+            return
+        }
+
+        let acceptedURLs = Array(urls.prefix(availableSlots))
+        let wasCapped = urls.count > acceptedURLs.count
+
         let defaultMode = sets[idx].defaultPlayMode
         let defaultFade = sets[idx].defaultFadeOut
         let defaultColor = sets[idx].colorHex
 
         var addedCues: [SoundCue] = []
-        for url in urls {
+        for url in acceptedURLs {
             let path = url.path
             let name = url.deletingPathExtension().lastPathComponent
             let duration = AudioEngineManager.probeDuration(filePath: path)
@@ -270,11 +367,87 @@ final class AppStore: ObservableObject {
         if !addedCues.isEmpty {
             saveSets()
             audio.preloadCues(addedCues)
-            showToast(
-                lang == .vi ? "Đã thêm \(addedCues.count) bài nhạc vào Hàng \(row + 1)" : "Added \(addedCues.count) track(s) to Row \(row + 1)",
-                style: .success
-            )
+            if wasCapped && !isLicensed {
+                showToast(
+                    lang == .vi
+                        ? "Đã thêm \(addedCues.count) bài (Bản miễn phí tối đa 3 bài Hàng 1). Kích hoạt Pro để thêm tiếp!"
+                        : "Added \(addedCues.count) track(s) (Free limit: 3 tracks in Row 1). Activate Pro for more!",
+                    style: .info
+                )
+                openLicenseModal()
+            } else {
+                showToast(
+                    lang == .vi ? "Đã thêm \(addedCues.count) bài nhạc vào Hàng \(row + 1)" : "Added \(addedCues.count) track(s) to Row \(row + 1)",
+                    style: .success
+                )
+            }
         }
+    }
+
+    /// Reorder a cue within its row or move it across rows (drop onto a target cue or row dropzone)
+    func moveSound(id: UUID, toRow targetRow: Int, ontoTargetId targetId: UUID? = nil) {
+        guard let setIdx = activeSetIndex else { return }
+        guard targetRow >= 0 && targetRow < 4 else { return }
+        refreshLicense()
+
+        guard let srcArrayIdx = sets[setIdx].sounds.firstIndex(where: { $0.id == id }) else { return }
+        if targetId == id { return }
+
+        let srcCue = sets[setIdx].sounds[srcArrayIdx]
+        if !isLicensed && targetRow > 0 {
+            showToast(
+                lang == .vi
+                    ? "Hàng \(targetRow + 1) bị khóa ở bản Miễn phí. Kích hoạt bản quyền để di chuyển bài sang hàng khác!"
+                    : "Row \(targetRow + 1) is locked in Free version. Activate license to move tracks!",
+                style: .error
+            )
+            openLicenseModal()
+            return
+        }
+
+        if srcCue.row != targetRow {
+            let targetCount = sets[setIdx].sounds.filter { $0.row == targetRow }.count
+            let limit = isLicensed ? 10 : LicenseManager.freeMaxRow1Tracks
+            if targetCount >= limit {
+                showToast(
+                    isLicensed
+                        ? (lang == .vi ? "Hàng \(targetRow + 1) đã đầy tối đa 10 bài." : "Row \(targetRow + 1) is full (max 10 tracks).")
+                        : (lang == .vi ? "Bản miễn phí chỉ tối đa 3 bài ở Hàng 1." : "Free version allows max 3 tracks in Row 1."),
+                    style: .error
+                )
+                if !isLicensed { openLicenseModal() }
+                return
+            }
+        }
+
+        let sameRow = (srcCue.row == targetRow)
+        let rowBefore = sets[setIdx].sounds.filter { $0.row == targetRow }
+        let srcPosInRow = sameRow ? rowBefore.firstIndex(where: { $0.id == id }) : nil
+        let tgtPosInRow = targetId.flatMap { tid in rowBefore.firstIndex(where: { $0.id == tid }) }
+
+        var movingCue = sets[setIdx].sounds.remove(at: srcArrayIdx)
+        movingCue.row = targetRow
+
+        if let tid = targetId, let newTargetIdx = sets[setIdx].sounds.firstIndex(where: { $0.id == tid }) {
+            let placeAfter: Bool
+            if let sPos = srcPosInRow, let tPos = tgtPosInRow {
+                placeAfter = sPos < tPos
+            } else {
+                placeAfter = false
+            }
+            sets[setIdx].sounds.insert(movingCue, at: placeAfter ? newTargetIdx + 1 : newTargetIdx)
+        } else {
+            // Append at end of targetRow
+            if let lastIdx = sets[setIdx].sounds.lastIndex(where: { $0.row == targetRow }) {
+                sets[setIdx].sounds.insert(movingCue, at: lastIdx + 1)
+            } else {
+                sets[setIdx].sounds.append(movingCue)
+            }
+        }
+
+        selectedSoundId = movingCue.id
+        selectedSoundIds = [movingCue.id]
+        saveSets()
     }
 
     private func applyDecodedMetadata(cueId: UUID, duration: Double, peaks: [Float]) {
@@ -453,6 +626,16 @@ final class AppStore: ObservableObject {
     // MARK: - Playback & Keyboard
 
     func triggerSound(_ cue: SoundCue) {
+        if !isSoundUnlocked(cue) {
+            showToast(
+                lang == .vi
+                    ? "Ô nhạc này bị khóa ở bản Miễn phí (chỉ dùng 3 bài Hàng 1). Kích hoạt bản quyền để mở khóa!"
+                    : "This track is locked in Free version (3 tracks max in Row 1). Activate license to unlock!",
+                style: .error
+            )
+            openLicenseModal()
+            return
+        }
         selectSound(cue.id, toggle: false)
         audio.togglePlay(cue: cue)
     }

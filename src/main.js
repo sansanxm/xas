@@ -169,6 +169,108 @@ let draggedSoundId = null;
 let targetRowForAdd = null;
 let isScrubbingTop = false;
 
+// License State (Free: max 3 tracks in Row 1; Pro: 40 tracks across 4 rows)
+const FREE_MAX_ROW1_TRACKS = 3;
+let licenseEval = {
+  isActivated: false,
+  statusTitle: 'Bản Miễn phí (Tối đa 3 bài ở Hàng 1)',
+  statusDetail: 'Dùng miễn phí tối đa 3 bài nhạc ở Hàng 1. Kích hoạt bản quyền để mở khóa đủ 4 hàng phím tắt (40 bài/set).',
+  customerName: '',
+  planDisplayName: 'Miễn phí',
+  expiresDisplay: 'Giới hạn 3 bài (Hàng 1)',
+  hardwareId: 'XAS-...',
+  errorMessage: '',
+  storedKey: ''
+};
+
+function isLicensed() {
+  return !!licenseEval.isActivated;
+}
+
+function isRowLocked(r) {
+  return !isLicensed() && r > 0;
+}
+
+function isSoundUnlocked(sound, set = getActiveSet()) {
+  if (isLicensed()) return true;
+  if (!sound || sound.row !== 0 || !set) return false;
+  const row0 = set.sounds.filter(s => s.row === 0).sort((a, b) => a.col - b.col);
+  const idx = row0.findIndex(s => s.id === sound.id);
+  return idx >= 0 && idx < FREE_MAX_ROW1_TRACKS;
+}
+
+function openLicenseModal() {
+  updateLicenseModalUI();
+  const overlay = document.getElementById('license-modal-overlay');
+  if (overlay) overlay.style.display = 'flex';
+}
+
+function updateLicenseSidebarUI() {
+  const iconEl = document.getElementById('sidebar-license-icon');
+  const labelEl = document.getElementById('sidebar-license-label');
+  const badgeEl = document.getElementById('sidebar-license-badge');
+  if (isLicensed()) {
+    if (iconEl) iconEl.textContent = '🛡️';
+    if (labelEl) labelEl.textContent = state.language === 'en' ? 'License: Activated' : 'Bản quyền: Đã kích hoạt';
+    if (badgeEl) badgeEl.style.display = 'inline-block';
+  } else {
+    if (iconEl) iconEl.textContent = '🔒';
+    if (labelEl) labelEl.textContent = state.language === 'en' ? 'License: Free (3 tracks)' : 'Bản quyền: Miễn phí (3 bài)';
+    if (badgeEl) badgeEl.style.display = 'none';
+  }
+}
+
+function updateLicenseModalUI(feedback = '', isError = false) {
+  const iconEl = document.getElementById('lic-header-icon');
+  const titleEl = document.getElementById('lic-status-title');
+  const cardEl = document.getElementById('lic-status-card');
+  const detailEl = document.getElementById('lic-status-detail');
+  const metaEl = document.getElementById('lic-active-meta');
+  const hwidEl = document.getElementById('lic-hwid-code');
+  const keyInputEl = document.getElementById('license-key-input');
+  const fbEl = document.getElementById('lic-feedback-msg');
+  const deactBtn = document.getElementById('lic-btn-deactivate');
+
+  if (iconEl) iconEl.textContent = isLicensed() ? '🛡️' : '🔐';
+  if (titleEl) {
+    titleEl.textContent = licenseEval.statusTitle;
+    titleEl.style.color = isLicensed() ? '#10B981' : '#F59E0B';
+  }
+  if (cardEl) cardEl.classList.toggle('activated', isLicensed());
+  if (detailEl) detailEl.textContent = licenseEval.statusDetail || '';
+  if (metaEl) {
+    if (isLicensed()) {
+      metaEl.style.display = 'flex';
+      metaEl.innerHTML = `<span>👤 ${escapeHtml(licenseEval.customerName)}</span><span>👑 ${escapeHtml(licenseEval.planDisplayName)}</span><span>⏱ ${escapeHtml(licenseEval.expiresDisplay)}</span>`;
+    } else {
+      metaEl.style.display = 'none';
+    }
+  }
+  if (hwidEl) hwidEl.textContent = licenseEval.hardwareId || 'XAS-...';
+  if (keyInputEl && !keyInputEl.value && licenseEval.storedKey) {
+    keyInputEl.value = licenseEval.storedKey;
+  }
+  if (deactBtn) deactBtn.style.display = isLicensed() ? 'inline-flex' : 'none';
+  if (fbEl) {
+    const msg = feedback || licenseEval.errorMessage || '';
+    const errFlag = feedback ? isError : !!licenseEval.errorMessage;
+    fbEl.textContent = msg;
+    fbEl.style.color = errFlag ? '#EF4444' : '#10B981';
+  }
+}
+
+async function refreshLicenseStatus() {
+  try {
+    const res = await invokeTauri('get_license_status');
+    if (res) licenseEval = res;
+  } catch (e) {
+    console.warn('License status check fallback:', e);
+  }
+  updateLicenseSidebarUI();
+  renderCuesStage();
+  renderInspector();
+}
+
 // =========================================================================
 // IN-APP CENTERED MODAL DIALOGS (REPLACING NATIVE BROWSER ALERT / CONFIRM / PROMPT)
 // =========================================================================
@@ -724,20 +826,35 @@ function moveSound(soundId, targetRow, targetSoundId = null, position = 'before'
   const sourceRow = sound.row;
   const isSameRow = sourceRow === targetRow;
 
+  if (!isLicensed() && targetRow > 0) {
+    showToast(
+      state.language === 'en'
+        ? `Row ${targetRow + 1} is locked in Free version. Activate license to move tracks!`
+        : `Hàng ${targetRow + 1} bị khóa ở bản Miễn phí. Vui lòng kích hoạt bản quyền!`,
+      'error'
+    );
+    openLicenseModal();
+    return;
+  }
+
   // 1. Get other sounds in target row, sorted by col
   const targetSounds = set.sounds
     .filter(s => s.row === targetRow && s.id !== soundId)
     .sort((a, b) => a.col - b.col);
 
-  // Check row capacity limit (max 10)
-  if (!isSameRow && targetSounds.length >= 10) {
-    if (window.showAppAlert) {
-      window.showAppAlert({
-        title: state.language === 'en' ? 'Row Full' : 'Hàng đã đầy',
-        message: state.language === 'en' ? 'Each row can contain up to 10 tracks.' : 'Mỗi hàng chỉ được chứa tối đa 10 bài hát.',
-        type: 'error'
-      });
-    }
+  const rowLimit = (!isLicensed() && targetRow === 0) ? FREE_MAX_ROW1_TRACKS : 10;
+
+  // Check row capacity limit (max 3 for Free Row 1, max 10 for Pro)
+  if (!isSameRow && targetSounds.length >= rowLimit) {
+    showToast(
+      !isLicensed()
+        ? (state.language === 'en'
+            ? 'Free version is limited to 3 tracks in Row 1. Activate Pro to unlock!'
+            : 'Bản miễn phí chỉ dùng tối đa 3 bài cho Hàng 1. Kích hoạt Pro để mở khóa!')
+        : (state.language === 'en' ? 'Each row can contain up to 10 tracks.' : 'Mỗi hàng chỉ được chứa tối đa 10 bài hát.'),
+      'error'
+    );
+    if (!isLicensed()) openLicenseModal();
     return;
   }
 
@@ -1225,13 +1342,25 @@ function renderDynamicRowsView(set) {
   for (let r = 0; r < 4; r++) {
     const meta = getRowMeta(r);
     const rowSounds = set.sounds.filter(s => s.row === r).sort((a, b) => a.col - b.col);
+    const rowLocked = isRowLocked(r);
 
     const rowCard = document.createElement('div');
-    rowCard.className = 'stage-row-card';
+    rowCard.className = 'stage-row-card' + (rowLocked ? ' row-locked' : '');
     rowCard.dataset.row = r;
 
-    const countLabel = t('tracksBadge', { n: `${rowSounds.length} / 10` });
-    const addLabel = `+ ${t('addTrackBtn')} (${meta.name})`;
+    const countLabel = (!isLicensed() && r === 0)
+      ? `${rowSounds.length} / ${FREE_MAX_ROW1_TRACKS} Miễn phí`
+      : t('tracksBadge', { n: `${rowSounds.length} / 10` });
+    const rowAtFreeCap = !isLicensed() && r === 0 && rowSounds.length >= FREE_MAX_ROW1_TRACKS;
+    const addLabel = rowLocked
+      ? (state.language === 'en' ? `🔒 Unlock ${meta.name}` : `🔒 Mở khóa ${meta.name}`)
+      : (rowAtFreeCap
+          ? (state.language === 'en' ? '🔒 Unlock more slots' : '🔒 Mở khóa thêm ô')
+          : `+ ${t('addTrackBtn')} (${meta.name})`);
+
+    const lockBadgeHtml = rowLocked
+      ? `<span class="stage-row-locked-badge">${state.language === 'en' ? '🔒 Locked • Pro' : '🔒 Đã khóa • Bản Pro'}</span>`
+      : '';
 
     // Row Header
     const rowHeader = document.createElement('div');
@@ -1241,6 +1370,7 @@ function renderDynamicRowsView(set) {
         <span class="stage-row-title">${meta.name}</span>
         <span class="stage-row-key-hint">${meta.desc}</span>
         <span class="stage-row-count">${countLabel}</span>
+        ${lockBadgeHtml}
       </div>
       <div class="stage-row-actions">
         <button class="stage-row-add-btn" data-row="${r}">${addLabel}</button>
@@ -1255,17 +1385,29 @@ function renderDynamicRowsView(set) {
     if (rowSounds.length === 0) {
       // Empty Row Drop Zone
       const emptyZone = document.createElement('div');
-      emptyZone.className = 'stage-row-empty-dropzone';
+      emptyZone.className = 'stage-row-empty-dropzone' + (rowLocked ? ' locked-row' : '');
       emptyZone.dataset.row = r;
-      const emptyLabel = state.language === 'en'
-        ? `Drag & drop audio files into ${meta.name} (${meta.desc})`
-        : `Kéo thả nhạc vào ${meta.name} (${meta.desc})`;
+      const emptyLabel = rowLocked
+        ? (state.language === 'en'
+            ? `${meta.name} is locked in Free plan (3 tracks max in Row 1) — Click to activate Pro`
+            : `${meta.name} bị khóa ở bản Miễn phí (chỉ dùng 3 bài Hàng 1) — Nhấn để kích hoạt Pro`)
+        : (state.language === 'en'
+            ? `Drag & drop audio files into ${meta.name} (${meta.desc})`
+            : `Kéo thả nhạc vào ${meta.name} (${meta.desc})`);
       emptyZone.innerHTML = `
-        <span class="dropzone-plus">+</span>
+        <span class="dropzone-plus">${rowLocked ? '🔒' : '+'}</span>
         <span class="dropzone-label">${emptyLabel}</span>
       `;
 
       emptyZone.addEventListener('click', () => {
+        if (isRowLocked(r)) {
+          openLicenseModal();
+          return;
+        }
+        if (!isLicensed() && r === 0 && rowSounds.length >= FREE_MAX_ROW1_TRACKS) {
+          openLicenseModal();
+          return;
+        }
         targetRowForAdd = r;
         document.getElementById('file-input-audio').click();
       });
@@ -1322,14 +1464,16 @@ function renderDynamicRowsView(set) {
         const isPlaying = audioEngine.isPlaying(sound.id);
         const isPaused = audioEngine.isPaused(sound.id);
         const isSelected = state.selectedSoundIds ? state.selectedSoundIds.has(sound.id) : (state.selectedSoundId === sound.id);
+        const unlocked = isSoundUnlocked(sound, set);
 
         const tile = document.createElement('div');
         tile.className = 'sound-tile' +
           (isSelected ? ' selected' : '') +
           (isPlaying ? ' playing' : '') +
-          (isPaused ? ' paused' : '');
+          (isPaused ? ' paused' : '') +
+          (!unlocked ? ' tile-locked' : '');
         tile.id = `tile-${sound.id}`;
-        tile.setAttribute('draggable', 'true');
+        tile.setAttribute('draggable', unlocked ? 'true' : 'false');
         tile.dataset.soundId = sound.id;
         tile.dataset.row = r;
         tile.dataset.col = colIdx;
@@ -1359,9 +1503,10 @@ function renderDynamicRowsView(set) {
           </div>
           <div class="tile-footer">
             <span class="tile-key-badge">${hotkey}</span>
-            <button class="tile-play-btn" data-action="quick-play" title="Phát ngay">${isPlaying ? '⏹' : '▶'}</button>
+            <button class="tile-play-btn" data-action="quick-play" title="Phát ngay">${!unlocked ? '🔒' : (isPlaying ? '⏹' : '▶')}</button>
             <span class="tile-time" id="time-${sound.id}">${formatTime(sound.duration)}</span>
           </div>
+          ${!unlocked ? '<div class="tile-lock-overlay"><span>🔒</span><span>Bản Pro</span></div>' : ''}
         `;
 
         // Mousedown handler to prevent WebKit from hijacking Command / Ctrl / Shift click into a drag session!
@@ -1481,6 +1626,18 @@ function renderDynamicRowsView(set) {
           drawWaveform(sound.id, sound.peaks, sound.color);
         });
       });
+
+      if (r === 0 && !isLicensed()) {
+        const lockedCard = document.createElement('div');
+        lockedCard.className = 'stage-slot-locked-card';
+        lockedCard.innerHTML = `
+          <span style="font-size: 18px;">🔒</span>
+          <strong style="font-size: 12px;">${state.language === 'en' ? 'Slots 4–10 Locked' : 'Ô 4–10 bị khóa'}</strong>
+          <span style="font-size: 11px; color: var(--text-secondary);">${state.language === 'en' ? 'Activate Pro to unlock' : 'Kích hoạt Pro để mở'}</span>
+        `;
+        lockedCard.addEventListener('click', () => openLicenseModal());
+        rowTrack.appendChild(lockedCard);
+      }
     }
 
     // Row card drop fallback (e.g. dropped on card header or empty row margins)
@@ -1508,6 +1665,20 @@ function renderDynamicRowsView(set) {
 
     // Add button handler
     rowHeader.querySelector('.stage-row-add-btn').addEventListener('click', () => {
+      if (isRowLocked(r)) {
+        openLicenseModal();
+        return;
+      }
+      if (!isLicensed() && r === 0 && rowSounds.length >= FREE_MAX_ROW1_TRACKS) {
+        showToast(
+          state.language === 'en'
+            ? 'Free version allows max 3 tracks in Row 1. Activate Pro to unlock!'
+            : 'Bản miễn phí chỉ dùng tối đa 3 bài cho Hàng 1. Kích hoạt Pro để mở khóa!',
+          'error'
+        );
+        openLicenseModal();
+        return;
+      }
       targetRowForAdd = r;
       document.getElementById('file-input-audio').click();
     });
@@ -1707,7 +1878,14 @@ function renderInspector() {
     const unassignedLabel = state.language === 'en' ? 'Unassigned' : 'Chưa gán';
     document.getElementById('insp-sound-key-badge').textContent = sound.hotkey ? keyLabel : unassignedLabel;
     document.getElementById('insp-sound-name').value = sound.name;
-    document.getElementById('insp-sound-row').value = sound.row !== undefined ? String(sound.row) : '0';
+    const inspRowEl = document.getElementById('insp-sound-row');
+    inspRowEl.value = sound.row !== undefined ? String(sound.row) : '0';
+    Array.from(inspRowEl.options).forEach((opt) => {
+      const rVal = parseInt(opt.value, 10);
+      const locked = !isLicensed() && rVal > 0;
+      const baseText = opt.textContent.replace(' 🔒', '');
+      opt.textContent = locked ? `${baseText} 🔒` : baseText;
+    });
     document.getElementById('insp-sound-mode').value = sound.playMode || 'solo';
 
     // Render Sound Color Palette
@@ -1797,6 +1975,16 @@ function renderInspector() {
 
 async function toggleSoundPlayback(sound) {
   const set = getActiveSet();
+  if (!isSoundUnlocked(sound, set)) {
+    showToast(
+      state.language === 'en'
+        ? 'This track is locked in Free version (3 tracks max in Row 1). Activate Pro to unlock!'
+        : 'Ô nhạc này bị khóa ở bản Miễn phí (chỉ dùng 3 bài Hàng 1). Kích hoạt bản quyền để mở khóa!',
+      'error'
+    );
+    openLicenseModal();
+    return;
+  }
   if (audioEngine.isPlaying(sound.id) || audioEngine.isFadingOut(sound.id)) {
     audioEngine.stop(sound.id, sound.fadeOut !== undefined ? sound.fadeOut : 1.5);
   } else {
@@ -2046,7 +2234,21 @@ function setupEventListeners() {
   });
 
   safeBind('menu-item-add-audio', 'click', () => {
-    targetRowForAdd = null;
+    const set = getActiveSet();
+    if (!isLicensed() && set) {
+      const r0Count = set.sounds.filter(s => s.row === 0).length;
+      if (r0Count >= FREE_MAX_ROW1_TRACKS) {
+        showToast(
+          state.language === 'en'
+            ? 'Free version allows max 3 tracks in Row 1. Activate Pro to unlock!'
+            : 'Bản miễn phí chỉ dùng tối đa 3 bài cho Hàng 1. Kích hoạt Pro để mở khóa!',
+          'error'
+        );
+        openLicenseModal();
+        return;
+      }
+    }
+    targetRowForAdd = !isLicensed() ? 0 : null;
     const fileInputAudio = document.getElementById('file-input-audio');
     if (fileInputAudio) fileInputAudio.click();
   });
@@ -2320,7 +2522,21 @@ function setupEventListeners() {
   // Add Sound File (Picker)
   const fileInputAudio = document.getElementById('file-input-audio');
   safeBind('btn-add-audio-file', 'click', () => {
-    targetRowForAdd = null; // next available row
+    const set = getActiveSet();
+    if (!isLicensed() && set) {
+      const r0Count = set.sounds.filter(s => s.row === 0).length;
+      if (r0Count >= FREE_MAX_ROW1_TRACKS) {
+        showToast(
+          state.language === 'en'
+            ? 'Free version allows max 3 tracks in Row 1. Activate Pro to unlock!'
+            : 'Bản miễn phí chỉ dùng tối đa 3 bài cho Hàng 1. Kích hoạt Pro để mở khóa!',
+          'error'
+        );
+        openLicenseModal();
+        return;
+      }
+    }
+    targetRowForAdd = !isLicensed() ? 0 : null; // next available row
     if (fileInputAudio) fileInputAudio.click();
   });
 
@@ -2418,6 +2634,9 @@ function setupEventListeners() {
     if (sound && set) {
       const targetRow = parseInt(e.target.value, 10);
       if (sound.row !== targetRow) {
+        if (!isLicensed() && targetRow > 0) {
+          e.target.value = String(sound.row);
+        }
         moveSound(sound.id, targetRow, null, 'end');
       }
     }
@@ -3328,7 +3547,44 @@ async function handleImportAudioFiles(files, targetRow = null) {
   const set = getActiveSet();
   if (!set) return;
 
-  for (const file of files) {
+  if (!isLicensed() && targetRow !== null && targetRow > 0) {
+    showToast(
+      state.language === 'en'
+        ? `Row ${targetRow + 1} is locked in Free version. Activate Pro to unlock!`
+        : `Hàng ${targetRow + 1} bị khóa ở bản Miễn phí. Vui lòng kích hoạt bản quyền!`,
+      'error'
+    );
+    openLicenseModal();
+    return;
+  }
+
+  let filesToImport = files;
+  if (!isLicensed()) {
+    const existingR0 = set.sounds.filter(s => s.row === 0).length;
+    const avail = Math.max(0, FREE_MAX_ROW1_TRACKS - existingR0);
+    if (avail <= 0) {
+      showToast(
+        state.language === 'en'
+          ? 'Free version allows max 3 tracks in Row 1. Activate Pro to unlock!'
+          : 'Bản miễn phí chỉ dùng tối đa 3 bài cho Hàng 1. Kích hoạt Pro để mở khóa!',
+        'error'
+      );
+      openLicenseModal();
+      return;
+    }
+    if (files.length > avail) {
+      filesToImport = files.slice(0, avail);
+      showToast(
+        state.language === 'en'
+          ? `Added ${avail} track(s) (Free limit: 3 tracks in Row 1). Activate Pro for more!`
+          : `Chỉ thêm được ${avail} bài (Bản miễn phí tối đa 3 bài Hàng 1). Kích hoạt Pro để thêm tiếp!`,
+        'info'
+      );
+      openLicenseModal();
+    }
+  }
+
+  for (const file of filesToImport) {
     try {
       const soundId = 'sound_' + Math.random().toString(36).substr(2, 9);
       await saveAudioBlob(soundId, file);
@@ -3339,7 +3595,9 @@ async function handleImportAudioFiles(files, targetRow = null) {
 
       // Determine which row to put this sound in
       let chosenRow = targetRow !== null ? targetRow : 0;
-      if (targetRow === null) {
+      if (!isLicensed()) {
+        chosenRow = 0;
+      } else if (targetRow === null) {
         // Find first row that has fewer than 10 sounds
         for (let r = 0; r < 4; r++) {
           const count = set.sounds.filter(s => s.row === r).length;
@@ -3395,7 +3653,7 @@ function escapeHtml(str) {
 // GITHUB AUTO-UPDATER & XIAO SYSTEM UTILITY MODALS (WINDOWS + CROSS-PLATFORM)
 // =========================================================================
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 const GITHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/sansanxm/xas/main/version.json';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/sansanxm/xas/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/sansanxm/xas/releases';
@@ -3653,6 +3911,73 @@ function setupSidebarUtilityModals() {
     const openBtn = document.getElementById('btn-open-device-modal');
     if (openBtn) openBtn.click();
   });
+
+  // License Modal Wiring
+  const licOverlay = document.getElementById('license-modal-overlay');
+  safeBind('btn-license-status', 'click', () => openLicenseModal());
+  safeBind('btn-close-license-modal', 'click', () => {
+    if (licOverlay) licOverlay.style.display = 'none';
+  });
+  safeBind('lic-btn-close', 'click', () => {
+    if (licOverlay) licOverlay.style.display = 'none';
+  });
+  safeBind('lic-btn-copy-hwid', 'click', async () => {
+    try { await navigator.clipboard.writeText(licenseEval.hardwareId || ''); } catch {}
+    updateLicenseModalUI(state.language === 'en' ? 'Copied Hardware ID!' : 'Đã sao chép Mã máy!', false);
+  });
+  safeBind('lic-btn-copy-phone', 'click', async () => {
+    try { await navigator.clipboard.writeText('0971986343'); } catch {}
+    updateLicenseModalUI('Đã sao chép SĐT 0971986343!', false);
+  });
+  safeBind('lic-btn-copy-email', 'click', async () => {
+    try { await navigator.clipboard.writeText('seosanxm@gmail.com'); } catch {}
+    updateLicenseModalUI('Đã sao chép Email seosanxm@gmail.com!', false);
+  });
+  safeBind('lic-btn-paste-key', 'click', async () => {
+    try {
+      const clip = await navigator.clipboard.readText();
+      const input = document.getElementById('license-key-input');
+      if (input && clip) input.value = clip;
+    } catch {}
+  });
+  safeBind('lic-btn-activate', 'click', async () => {
+    const input = document.getElementById('license-key-input');
+    const rawKey = input ? input.value.trim() : '';
+    if (!rawKey) {
+      updateLicenseModalUI('Vui lòng dán mã kích hoạt XAS1...', true);
+      return;
+    }
+    try {
+      const res = await invokeTauri('activate_license_key', { licenseKey: rawKey });
+      if (res && res.evaluation) {
+        licenseEval = res.evaluation;
+      }
+      updateLicenseSidebarUI();
+      renderCuesStage();
+      renderInspector();
+      updateLicenseModalUI(res.message || '', !res.ok);
+      if (res.ok) showToast(res.message, 'success');
+    } catch (err) {
+      updateLicenseModalUI('Lỗi kích hoạt: ' + (err.message || err), true);
+    }
+  });
+  safeBind('lic-btn-deactivate', 'click', async () => {
+    try {
+      const res = await invokeTauri('deactivate_license_key');
+      if (res) licenseEval = res;
+      const input = document.getElementById('license-key-input');
+      if (input) input.value = '';
+      updateLicenseSidebarUI();
+      renderCuesStage();
+      renderInspector();
+      updateLicenseModalUI('Đã gỡ bản quyền khỏi thiết bị này.', false);
+    } catch (err) {
+      updateLicenseModalUI('Lỗi: ' + (err.message || err), true);
+    }
+  });
+
+  // Load RSA-2048 license status on startup
+  refreshLicenseStatus();
 }
 
 window.addEventListener('DOMContentLoaded', initApp);

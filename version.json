@@ -1,7 +1,7 @@
 {
-  "version": "2.0.0",
+  "version": "2.1.0",
   "release_date": "2026-12-08",
-  "notes": "Phiên bản v2.0.0 — Đồng bộ macOS Native & Windows: Trimmer cắt nhạc, lưu/mở .xas, sóng âm, Fade In 1s mặc định, tự động cập nhật 1 chạm từ GitHub",
+  "notes": "Kéo thả đổi vị trí bài nhạc mọi hàng, giới hạn miễn phí 3 bài Hàng 1, hệ thống bản quyền RSA-2048",
   "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.0.0/XiaoAudioStage_Mac.zip",
   "mac_sha256": "",
   "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.0.0/Xiao.Audio.Stage_2.0.0_x64-setup.exe",

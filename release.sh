@@ -55,6 +55,16 @@ vdata["version"] = ver
 vdata["release_date"] = today
 vdata["notes"] = notes
 ver_json.write_text(json.dumps(vdata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+main_js = root / "src/main.js"
+mjs = main_js.read_text(encoding="utf-8")
+mjs = re.sub(r"const APP_VERSION = '[^']*';", f"const APP_VERSION = '{ver}';", mjs)
+main_js.write_text(mjs, encoding="utf-8")
+
+idx_html = root / "index.html"
+htxt = idx_html.read_text(encoding="utf-8")
+htxt = re.sub(r'© 2026 Xiao System • v[0-9]+\.[0-9]+\.[0-9]+', f'© 2026 Xiao System • v{ver}', htxt)
+idx_html.write_text(htxt, encoding="utf-8")
 PY
 
 echo "-> Đang build kiểm tra bản macOS Native v${VERSION}..."
@@ -62,7 +72,7 @@ zsh "$ROOT_DIR/macos-native/build_macos.sh" "$VERSION" native
 
 echo "-> Đang commit và đẩy tag v${VERSION} lên GitHub..."
 git add -A
-git commit -m "release: v${VERSION} — ${NOTES} [skip ci]" || true
+git commit -m "release: v${VERSION} — ${NOTES}" || true
 git tag -f "v${VERSION}"
 git push origin main
 git push -f origin "v${VERSION}"

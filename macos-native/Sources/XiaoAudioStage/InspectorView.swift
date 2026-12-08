@@ -183,11 +183,16 @@ struct InspectorView: View {
                 "",
                 selection: Binding(
                     get: { sound.row },
-                    set: { val in store.updateSelectedSound { $0.row = val } }
+                    set: { val in
+                        if val != sound.row {
+                            store.moveSound(id: sound.id, toRow: val)
+                        }
+                    }
                 )
             ) {
                 ForEach(0..<4, id: \.self) { row in
-                    Text(KeyboardRows.rowTitle(row, lang: store.lang)).tag(row)
+                    let lockSuffix = (!store.isLicensed && row > 0) ? " 🔒" : ""
+                    Text(KeyboardRows.rowTitle(row, lang: store.lang) + lockSuffix).tag(row)
                 }
             }
             .labelsHidden()

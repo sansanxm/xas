@@ -2,16 +2,18 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-// MARK: - Zero-Latency Native Mouse Click Detector
+// MARK: - Zero-Latency Native Mouse Click + Drag Source Detector
 
 struct InstantClickOverlay: NSViewRepresentable {
     let triggerMode: TriggerMode
+    let dragPayload: String?
     let onSingleClick: (_ isCommandPressed: Bool) -> Void
     let onTrigger: () -> Void
 
     func makeNSView(context: Context) -> ClickCatcherView {
         let view = ClickCatcherView()
         view.triggerMode = triggerMode
+        view.dragPayload = dragPayload
         view.onSingleClick = onSingleClick
         view.onTrigger = onTrigger
         return view
@@ -19,14 +21,21 @@ struct InstantClickOverlay: NSViewRepresentable {
 
     func updateNSView(_ nsView: ClickCatcherView, context: Context) {
         nsView.triggerMode = triggerMode
+        nsView.dragPayload = dragPayload
         nsView.onSingleClick = onSingleClick
         nsView.onTrigger = onTrigger
     }
 
-    final class ClickCatcherView: NSView {
+    final class ClickCatcherView: NSView, NSDraggingSource {
         var triggerMode: TriggerMode = .doubleClick
+        var dragPayload: String? = nil
         var onSingleClick: ((_ isCommandPressed: Bool) -> Void)?
         var onTrigger: (() -> Void)?
+
+        private var mouseDownEvent: NSEvent?
+        private var mouseDownPoint: NSPoint = .zero
+        private var didStartDrag: Bool = false
+        private var isCmdOnDown: Bool = false
 
         override func hitTest(_ point: NSPoint) -> NSView? {
             let local = convert(point, from: superview)
@@ -37,20 +46,58 @@ struct InstantClickOverlay: NSViewRepresentable {
             if window?.firstResponder is NSTextView || window?.firstResponder is NSTextField {
                 window?.makeFirstResponder(nil)
             }
-            let isCmd = event.modifierFlags.contains(.command)
-            onSingleClick?(isCmd)
-            if !isCmd {
-                if triggerMode == .singleClick {
-                    onTrigger?()
-                } else if event.clickCount >= 2 {
-                    onTrigger?()
-                }
+            mouseDownEvent = event
+            mouseDownPoint = event.locationInWindow
+            didStartDrag = false
+            isCmdOnDown = event.modifierFlags.contains(.command)
+
+            onSingleClick?(isCmdOnDown)
+            if !isCmdOnDown && triggerMode == .doubleClick && event.clickCount >= 2 {
+                onTrigger?()
             }
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard !didStartDrag, let payload = dragPayload, !payload.isEmpty else { return }
+            let dx = event.locationInWindow.x - mouseDownPoint.x
+            let dy = event.locationInWindow.y - mouseDownPoint.y
+            guard hypot(dx, dy) > 6.0 else { return }
+
+            didStartDrag = true
+            let pbItem = NSPasteboardItem()
+            pbItem.setString(payload, forType: .string)
+            let dragItem = NSDraggingItem(pasteboardWriter: pbItem)
+
+            let snapshotView = superview ?? self
+            let snapBounds = snapshotView.bounds
+            if snapBounds.width > 2, snapBounds.height > 2,
+               let rep = snapshotView.bitmapImageRepForCachingDisplay(in: snapBounds) {
+                snapshotView.cacheDisplay(in: snapBounds, to: rep)
+                let img = NSImage(size: snapBounds.size)
+                img.addRepresentation(rep)
+                dragItem.setDraggingFrame(bounds, contents: img)
+            } else {
+                dragItem.setDraggingFrame(bounds, contents: nil)
+            }
+
+            beginDraggingSession(with: [dragItem], event: mouseDownEvent ?? event, source: self)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            if !didStartDrag && !isCmdOnDown && triggerMode == .singleClick {
+                onTrigger?()
+            }
+            mouseDownEvent = nil
+            didStartDrag = false
         }
 
         override func rightMouseDown(with event: NSEvent) {
             // Pass right-click straight through to SwiftUI contextMenu
             nextResponder?.rightMouseDown(with: event)
+        }
+
+        func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+            context == .withinApplication ? .move : []
         }
     }
 }
@@ -269,6 +316,17 @@ struct ContentView: View {
                 }
 
                 sidebarUtilityButton(
+                    title: store.isLicensed
+                        ? (store.lang == .vi ? "Bản quyền: Đã kích hoạt" : "License: Activated")
+                        : (store.lang == .vi ? "Bản quyền: Miễn phí (3 bài)" : "License: Free (3 tracks)"),
+                    systemImage: store.isLicensed ? "checkmark.seal.fill" : "lock.fill",
+                    badgeText: store.isLicensed ? "PRO" : nil,
+                    badgeColor: .blue
+                ) {
+                    store.activeSidebarModal = .license
+                }
+
+                sidebarUtilityButton(
                     title: store.lang == .vi ? "Phím tắt & Hướng dẫn" : "Shortcuts & Guide",
                     systemImage: "keyboard"
                 ) {
@@ -312,20 +370,21 @@ struct ContentView: View {
         }
     }
 
-    private func sidebarUtilityButton(title: String, systemImage: String, badgeText: String? = nil, action: @escaping () -> Void) -> some View {
+    private func sidebarUtilityButton(title: String, systemImage: String, badgeText: String? = nil, badgeColor: Color = .green, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: systemImage)
                     .font(.system(size: 12, weight: .medium))
                 Text(title)
                     .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
                 if let badge = badgeText {
                     Text(badge)
                         .font(.system(size: 9.5, weight: .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1.5)
-                        .background(Color.green, in: Capsule())
+                        .background(badgeColor, in: Capsule())
                 }
             }
             .foregroundStyle(.primary)
@@ -465,55 +524,103 @@ struct ContentView: View {
     @ViewBuilder
     private func rowSection(_ rowIdx: Int) -> some View {
         let cues = store.soundsInRow(rowIdx)
+        let isRowLocked = store.isRowLocked(rowIdx)
 
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(KeyboardRows.rowTitle(rowIdx, lang: store.lang))
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(isRowLocked ? .tertiary : .secondary)
                     .textCase(.uppercase)
 
-                if !cues.isEmpty {
+                if rowIdx == 0 && !store.isLicensed {
+                    Text("(\(cues.count)/3 \(store.lang == .vi ? "Miễn phí" : "Free"))")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(cues.count >= 3 ? .orange : .secondary)
+                } else if !cues.isEmpty {
                     Text("(\(cues.count))")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.tertiary)
                 }
 
+                if isRowLocked {
+                    Label(store.lang == .vi ? "Đã khóa • Bản Pro" : "Locked • Pro", systemImage: "lock.fill")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color.orange.opacity(0.12), in: Capsule())
+                }
+
                 Spacer()
 
-                Button {
-                    store.importAudioFiles(toRow: rowIdx)
-                } label: {
-                    Label(store.lang == .vi ? "Thêm nhạc" : "Add Audio", systemImage: "plus.circle")
+                if isRowLocked {
+                    Button {
+                        store.openLicenseModal()
+                    } label: {
+                        Label(store.lang == .vi ? "Mở khóa Hàng \(rowIdx + 1)" : "Unlock Row \(rowIdx + 1)", systemImage: "lock.open.fill")
+                            .font(.caption.weight(.medium))
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.orange)
+                } else {
+                    Button {
+                        store.importAudioFiles(toRow: rowIdx)
+                    } label: {
+                        Label(
+                            (rowIdx == 0 && !store.isLicensed && cues.count >= 3)
+                                ? (store.lang == .vi ? "Mở khóa thêm ô" : "Unlock more slots")
+                                : (store.lang == .vi ? "Thêm nhạc" : "Add Audio"),
+                            systemImage: (rowIdx == 0 && !store.isLicensed && cues.count >= 3) ? "lock.fill" : "plus.circle"
+                        )
                         .font(.caption.weight(.medium))
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle((rowIdx == 0 && !store.isLicensed && cues.count >= 3) ? .orange : store.settings.accent.color)
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(store.settings.accent.color)
             }
 
             if cues.isEmpty {
-                HStack {
-                    Image(systemName: "arrow.down.doc")
-                        .foregroundStyle(.tertiary)
-                    Text(
-                        store.lang == .vi
-                            ? "Kéo thả file nhạc vào đây hoặc nhấn \"Thêm nhạc\""
-                            : "Drag & drop audio files here or click \"Add Audio\""
+                Button {
+                    if isRowLocked {
+                        store.openLicenseModal()
+                    } else {
+                        store.importAudioFiles(toRow: rowIdx)
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: isRowLocked ? "lock.fill" : "arrow.down.doc")
+                            .foregroundStyle(isRowLocked ? Color.orange : Color.secondary.opacity(0.5))
+                        Text(
+                            isRowLocked
+                                ? (store.lang == .vi
+                                    ? "Hàng \(rowIdx + 1) bị khóa ở bản Miễn phí (chỉ dùng 3 bài Hàng 1) — Nhấn để kích hoạt Pro"
+                                    : "Row \(rowIdx + 1) is locked in Free version (3 tracks max in Row 1) — Click to activate Pro")
+                                : (store.lang == .vi
+                                    ? "Kéo thả file nhạc vào đây hoặc nhấn \"Thêm nhạc\""
+                                    : "Drag & drop audio files here or click \"Add Audio\"")
+                        )
+                        .font(.caption)
+                        .foregroundStyle(isRowLocked ? Color.orange.opacity(0.9) : Color.secondary.opacity(0.6))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 64)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(isRowLocked ? Color.orange.opacity(0.04) : Color.clear)
                     )
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5]))
+                            .foregroundStyle(isRowLocked ? Color.orange.opacity(0.35) : Color.secondary.opacity(0.25))
+                    )
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: 64)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5]))
-                        .foregroundStyle(.quaternary)
-                )
+                .buttonStyle(.plain)
             } else if store.settings.viewMode == .grid {
                 // Single-line HStack: scales cards evenly within the row, never wraps down!
                 HStack(spacing: 8) {
                     ForEach(Array(cues.enumerated()), id: \.element.id) { colIdx, cue in
+                        let cueLocked = !store.isSoundUnlocked(cue)
                         SoundPadCard(
                             cue: cue,
                             keyLabel: KeyboardRows.keyLabel(row: rowIdx, index: colIdx),
@@ -521,6 +628,7 @@ struct ContentView: View {
                             isPlaying: audio.isPlaying(cue.id),
                             isPaused: audio.pausedIds.contains(cue.id),
                             isSeparating: store.separatingIds.contains(cue.id),
+                            isLocked: cueLocked,
                             progress: audio.trackProgress[cue.id] ?? 0,
                             triggerMode: store.settings.triggerMode,
                             onSelect: { isCmd in store.selectSound(cue.id, toggle: isCmd) },
@@ -533,20 +641,54 @@ struct ContentView: View {
                                     store.deleteSound(cue.id)
                                 }
                             },
-                            onSeparate: { store.separateVocals(for: cue) }
+                            onSeparate: { store.separateVocals(for: cue) },
+                            onDropCue: { draggedId in
+                                store.moveSound(id: draggedId, toRow: rowIdx, ontoTargetId: cue.id)
+                            }
                         )
                         .frame(minWidth: 0, maxWidth: .infinity)
+                    }
+
+                    if rowIdx == 0 && !store.isLicensed {
+                        Button {
+                            store.openLicenseModal()
+                        } label: {
+                            VStack(spacing: 6) {
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(.orange)
+                                Text(store.lang == .vi ? "Ô 4–10 bị khóa" : "Slots 4–10 Locked")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.primary)
+                                Text(store.lang == .vi ? "Kích hoạt Pro để mở" : "Activate Pro to unlock")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(width: 140, height: 118)
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(Color.orange.opacity(0.06))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5]))
+                                    .foregroundStyle(Color.orange.opacity(0.45))
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .frame(maxWidth: .infinity)
             } else {
                 VStack(spacing: 6) {
                     ForEach(Array(cues.enumerated()), id: \.element.id) { colIdx, cue in
+                        let cueLocked = !store.isSoundUnlocked(cue)
                         SoundListRow(
                             cue: cue,
                             keyLabel: KeyboardRows.keyLabel(row: rowIdx, index: colIdx),
                             isSelected: store.selectedSoundIds.contains(cue.id),
                             isPlaying: audio.isPlaying(cue.id),
+                            isLocked: cueLocked,
                             progress: audio.trackProgress[cue.id] ?? 0,
                             triggerMode: store.settings.triggerMode,
                             onSelect: { isCmd in store.selectSound(cue.id, toggle: isCmd) },
@@ -558,11 +700,22 @@ struct ContentView: View {
                                 } else {
                                     store.deleteSound(cue.id)
                                 }
+                            },
+                            onDropCue: { draggedId in
+                                store.moveSound(id: draggedId, toRow: rowIdx, ontoTargetId: cue.id)
                             }
                         )
                     }
                 }
             }
+        }
+        .dropDestination(for: String.self) { items, _ in
+            guard let raw = items.first, raw.hasPrefix("XAS_CUE:"),
+                  let draggedId = UUID(uuidString: String(raw.dropFirst("XAS_CUE:".count))) else {
+                return false
+            }
+            store.moveSound(id: draggedId, toRow: rowIdx, ontoTargetId: nil)
+            return true
         }
         .dropDestination(for: URL.self) { urls, _ in
             let audioExts: Set<String> = ["mp3", "wav", "m4a", "aiff", "aif", "flac", "ogg", "caf"]
@@ -788,6 +941,7 @@ struct SoundPadCard: View {
     let isPlaying: Bool
     let isPaused: Bool
     let isSeparating: Bool
+    let isLocked: Bool
     let progress: Double
     let triggerMode: TriggerMode
     let onSelect: (_ isCommandPressed: Bool) -> Void
@@ -795,8 +949,10 @@ struct SoundPadCard: View {
     let onTrim: () -> Void
     let onDelete: () -> Void
     let onSeparate: () -> Void
+    let onDropCue: (UUID) -> Void
 
     @State private var isHovered = false
+    @State private var isDropTargeted = false
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -880,25 +1036,52 @@ struct SoundPadCard: View {
             }
             .padding(10)
 
-            // Instant AppKit mouseDown layer (eliminates SwiftUI 350ms double-tap delay)
+            // Instant AppKit mouseDown + drag-reorder layer
             InstantClickOverlay(
                 triggerMode: triggerMode,
+                dragPayload: isLocked ? nil : "XAS_CUE:\(cue.id.uuidString)",
                 onSingleClick: onSelect,
                 onTrigger: onTrigger
             )
+
+            if isLocked {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(.ultraThinMaterial.opacity(0.88))
+                    .overlay {
+                        VStack(spacing: 4) {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.orange)
+                            Text("Bản Pro")
+                                .font(.caption2.bold())
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                    .allowsHitTesting(false)
+            }
         }
         .frame(height: 118)
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(
-                    isSelected ? cue.swiftUIColor : (isPlaying ? cue.swiftUIColor.opacity(0.75) : Color.primary.opacity(0.08)),
-                    lineWidth: isSelected ? 2 : 1
+                    isDropTargeted ? Color.accentColor : (isSelected ? cue.swiftUIColor : (isPlaying ? cue.swiftUIColor.opacity(0.75) : Color.primary.opacity(0.08))),
+                    lineWidth: (isSelected || isDropTargeted) ? 2.5 : 1
                 )
         )
         .shadow(color: isPlaying ? cue.swiftUIColor.opacity(0.20) : .black.opacity(0.04), radius: isPlaying ? 8 : 3, y: 2)
-        .scaleEffect(isHovered ? 1.01 : 1.0)
+        .scaleEffect(isDropTargeted ? 1.03 : (isHovered ? 1.01 : 1.0))
         .animation(.easeOut(duration: 0.12), value: isHovered)
         .onHover { isHovered = $0 }
+        .dropDestination(for: String.self) { items, _ in
+            guard let raw = items.first, raw.hasPrefix("XAS_CUE:"),
+                  let draggedId = UUID(uuidString: String(raw.dropFirst("XAS_CUE:".count))) else {
+                return false
+            }
+            onDropCue(draggedId)
+            return true
+        } isTargeted: { targeted in
+            isDropTargeted = targeted
+        }
         .contextMenu {
             Button(isPlaying ? "Dừng / Stop" : "Phát / Play", action: onTrigger)
             Button("✂️ Cắt / Trim bài nhạc", action: onTrim)
@@ -916,12 +1099,16 @@ struct SoundListRow: View {
     let keyLabel: String?
     let isSelected: Bool
     let isPlaying: Bool
+    let isLocked: Bool
     let progress: Double
     let triggerMode: TriggerMode
     let onSelect: (_ isCommandPressed: Bool) -> Void
     let onTrigger: () -> Void
     let onTrim: () -> Void
     let onDelete: () -> Void
+    let onDropCue: (UUID) -> Void
+
+    @State private var isDropTargeted = false
 
     var body: some View {
         ZStack {
@@ -973,17 +1160,25 @@ struct SoundListRow: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 44, alignment: .trailing)
 
+                if isLocked {
+                    Image(systemName: "lock.fill")
+                        .font(.caption.bold())
+                        .foregroundStyle(.orange)
+                }
+
                 Button(action: onTrigger) {
-                    Image(systemName: isPlaying ? "stop.fill" : "play.fill")
+                    Image(systemName: isLocked ? "lock.fill" : (isPlaying ? "stop.fill" : "play.fill"))
                         .frame(width: 20)
                 }
                 .buttonStyle(.borderless)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
+            .opacity(isLocked ? 0.55 : 1.0)
 
             InstantClickOverlay(
                 triggerMode: triggerMode,
+                dragPayload: isLocked ? nil : "XAS_CUE:\(cue.id.uuidString)",
                 onSingleClick: onSelect,
                 onTrigger: onTrigger
             )
@@ -995,8 +1190,18 @@ struct SoundListRow: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isSelected ? cue.swiftUIColor : .clear, lineWidth: 1.5)
+                .strokeBorder(isDropTargeted ? Color.accentColor : (isSelected ? cue.swiftUIColor : .clear), lineWidth: (isDropTargeted || isSelected) ? 1.5 : 0)
         )
+        .dropDestination(for: String.self) { items, _ in
+            guard let raw = items.first, raw.hasPrefix("XAS_CUE:"),
+                  let draggedId = UUID(uuidString: String(raw.dropFirst("XAS_CUE:".count))) else {
+                return false
+            }
+            onDropCue(draggedId)
+            return true
+        } isTargeted: { targeted in
+            isDropTargeted = targeted
+        }
         .contextMenu {
             Button(isPlaying ? "Dừng / Stop" : "Phát / Play", action: onTrigger)
             Button("✂️ Cắt / Trim bài nhạc", action: onTrim)

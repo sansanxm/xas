@@ -25,3 +25,6 @@ macos-native/.build/
 macos-native/dist/
 bin/
 engine_env/
+
+# Internal Admin Keygen (contains RSA-2048 Private Key — NEVER commit!)
+admin_keygen/

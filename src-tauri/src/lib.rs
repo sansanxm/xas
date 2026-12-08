@@ -1,5 +1,6 @@
 mod audio_device;
 mod demucs_service;
+mod license_service;
 mod updater_service;
 
 use audio_device::{get_audio_output_devices, set_audio_output_device};
@@ -7,6 +8,7 @@ use demucs_service::{
   check_vocal_separation_cache, separate_vocals, save_temp_audio_file, read_binary_file,
   get_default_vocal_dir, open_directory, choose_vocal_folder
 };
+use license_service::{get_license_status, activate_license_key, deactivate_license_key};
 use updater_service::{fetch_github_manifest, open_external_url, download_and_launch_windows_update};
 
 #[tauri::command]
@@ -40,6 +42,9 @@ pub fn run() {
       fetch_github_manifest,
       open_external_url,
       download_and_launch_windows_update,
+      get_license_status,
+      activate_license_key,
+      deactivate_license_key,
       exit_app,
       is_fullscreen,
       set_fullscreen,

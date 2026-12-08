@@ -10,6 +10,9 @@ struct SidebarModalHost: View {
         case .update:
             UpdateCheckerSheet()
                 .environmentObject(store)
+        case .license:
+            LicenseSheet()
+                .environmentObject(store)
         case .shortcuts:
             ShortcutsGuideSheet()
                 .environmentObject(store)
