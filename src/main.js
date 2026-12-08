@@ -355,6 +355,11 @@ async function initApp() {
   } catch (e) {
     console.error('startRenderLoop error:', e);
   }
+
+  // Silent background check for updates on GitHub (sansanxm/xas)
+  setTimeout(() => {
+    checkForUpdatesSilently().catch(() => {});
+  }, 2500);
 }
 
 function loadUserSettings() {
@@ -1114,10 +1119,16 @@ function renderSetsList() {
     const isActive = s.id === state.activeSetId;
     const setColor = s.color || '#8B5CF6';
     li.className = 'set-item' + (isActive ? ' active' : '');
+    const fileSubtitle = s.savedFileName
+      ? `<div style="font-size: 10px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis;">${escapeHtml(s.savedFileName)}</div>`
+      : '';
     li.innerHTML = `
-      <span style="display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-        <span class="set-color-dot" style="background-color: ${setColor};"></span>
-        <span style="overflow: hidden; text-overflow: ellipsis;">${escapeHtml(s.name)}</span>
+      <span style="display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1;">
+        <span class="set-color-dot" style="background-color: ${setColor}; flex-shrink: 0;"></span>
+        <span style="display: flex; flex-direction: column; overflow: hidden; text-overflow: ellipsis; min-width: 0;">
+          <span class="set-name-text" style="overflow: hidden; text-overflow: ellipsis;">${escapeHtml(s.name)}</span>
+          ${fileSubtitle}
+        </span>
       </span>
       <span class="set-shortcut-badge">${t('tracksBadge', { n: s.sounds.length })}</span>
     `;
@@ -1130,15 +1141,57 @@ function renderSetsList() {
       li.style.boxShadow = 'none';
     }
 
-    li.addEventListener('click', async () => {
+    li.addEventListener('click', async (e) => {
+      if (e.target.classList.contains('set-rename-input')) return;
       if (state.activeSetId !== s.id) {
         state.activeSetId = s.id;
         state.selectedSoundId = null;
+        state.selectedSoundIds.clear();
         saveStateToStorage();
         await loadAudioBuffersForActiveSet();
         renderAll();
       }
     });
+
+    // Double-click to inline rename Set (matching macOS Native)
+    li.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      const nameSpan = li.querySelector('.set-name-text');
+      if (!nameSpan) return;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'set-rename-input';
+      input.value = s.name;
+      nameSpan.replaceWith(input);
+      input.focus();
+      input.select();
+
+      let finished = false;
+      const commit = (save) => {
+        if (finished) return;
+        finished = true;
+        const val = input.value.trim();
+        if (save && val && val !== s.name) {
+          s.name = val;
+          saveStateToStorage();
+        }
+        renderSetsList();
+        renderHeader();
+        renderInspector();
+      };
+
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          commit(true);
+        } else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          commit(false);
+        }
+      });
+      input.addEventListener('blur', () => commit(true));
+    });
+
     listEl.appendChild(li);
   });
 }
@@ -2776,6 +2829,27 @@ function setupEventListeners() {
     }
   });
 
+  safeBind('top-btn-pause-all', 'click', () => {
+    audioEngine.pauseAll();
+    const set = getActiveSet();
+    if (set) set.sounds.forEach(s => updateTilePlaybackUI(s.id));
+  });
+
+  safeBind('top-btn-fade-all', 'click', () => {
+    audioEngine.fadeAll(2.0);
+    const set = getActiveSet();
+    if (set) set.sounds.forEach(s => updateTilePlaybackUI(s.id));
+  });
+
+  safeBind('top-btn-stop-all', 'click', () => {
+    audioEngine.stopAll();
+    const set = getActiveSet();
+    if (set) set.sounds.forEach(s => updateTilePlaybackUI(s.id));
+  });
+
+  // Sidebar Utility Stack: Update Checker, Shortcuts Guide, System Settings
+  setupSidebarUtilityModals();
+
   safeBind('top-player-track', 'click', () => {
     const sound = getActiveOrSelectedSound();
     if (sound) {
@@ -3194,9 +3268,10 @@ function setupEventListeners() {
           const matchSound = set.sounds.find(s => s.row === r && s.col === col);
           if (matchSound) {
             e.preventDefault();
+            state.selectedSoundIds = new Set([matchSound.id]);
             state.selectedSoundId = matchSound.id;
             renderInspector();
-            highlightSelectedTile(matchSound.id);
+            highlightSelectedTiles();
             toggleSoundPlayback(matchSound);
             return;
           }
@@ -3284,7 +3359,7 @@ async function handleImportAudioFiles(files, targetRow = null) {
         name: cleanName,
         hotkey: ROW_HOTKEYS[chosenRow][existingInRow] || '',
         playMode: set.defaultPlayMode || 'solo',
-        fadeIn: 0,
+        fadeIn: 1.0,
         fadeOut: set.defaultFadeOut || 1.5,
         volume: 1.0,
         loop: false,
@@ -3314,6 +3389,270 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+// =========================================================================
+// GITHUB AUTO-UPDATER & XIAO SYSTEM UTILITY MODALS (WINDOWS + CROSS-PLATFORM)
+// =========================================================================
+
+const APP_VERSION = '2.0.0';
+const GITHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/sansanxm/xas/main/version.json';
+const GITHUB_RELEASES_API = 'https://api.github.com/repos/sansanxm/xas/releases/latest';
+const GITHUB_RELEASES_PAGE = 'https://github.com/sansanxm/xas/releases';
+
+function compareSemver(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va !== vb) return va > vb ? 1 : -1;
+  }
+  return 0;
+}
+
+async function fetchGitHubUpdateManifest() {
+  const bustUrl = `${GITHUB_MANIFEST_URL}?t=${Date.now()}`;
+  try {
+    let rawText = null;
+    try {
+      rawText = await invokeTauri('fetch_github_manifest', { url: bustUrl });
+    } catch {
+      const resp = await fetch(bustUrl, { cache: 'no-store' });
+      if (resp.ok) rawText = await resp.text();
+    }
+    if (rawText) {
+      const parsed = JSON.parse(rawText);
+      if (parsed && parsed.version) return parsed;
+    }
+  } catch (e) {
+    console.warn('version.json fetch fallback:', e);
+  }
+
+  let apiText = null;
+  try {
+    apiText = await invokeTauri('fetch_github_manifest', { url: GITHUB_RELEASES_API });
+  } catch {
+    const resp = await fetch(GITHUB_RELEASES_API, { cache: 'no-store' });
+    if (resp.ok) apiText = await resp.text();
+  }
+  if (!apiText) throw new Error('Không thể kết nối tới GitHub (sansanxm/xas).');
+
+  const rel = JSON.parse(apiText);
+  const tag = String(rel.tag_name || '').replace(/^v/i, '').trim();
+  const assets = Array.isArray(rel.assets) ? rel.assets : [];
+  const winAsset = assets.find(a => /\.(exe|msi)$/i.test(a.name || ''));
+  return {
+    version: tag,
+    release_date: rel.published_at ? String(rel.published_at).slice(0, 10) : '',
+    notes: rel.body || '',
+    win_setup_url: winAsset ? winAsset.browser_download_url : '',
+    win_sha256: '',
+    release_page_url: rel.html_url || GITHUB_RELEASES_PAGE
+  };
+}
+
+let latestUpdateManifest = null;
+
+async function checkForUpdatesSilently() {
+  try {
+    const m = await fetchGitHubUpdateManifest();
+    if (m && m.version && compareSemver(m.version, APP_VERSION) > 0) {
+      latestUpdateManifest = m;
+      const badge = document.getElementById('sidebar-update-badge');
+      if (badge) {
+        badge.textContent = `v${m.version}`;
+        badge.style.display = 'inline-block';
+      }
+      showToast(
+        state.language === 'en'
+          ? `New update v${m.version} available on GitHub!`
+          : `Có bản cập nhật mới v${m.version} trên GitHub!`,
+        'info'
+      );
+    }
+  } catch {
+    // Ignore silent background failure
+  }
+}
+
+function setupSidebarUtilityModals() {
+  const updateOverlay = document.getElementById('update-modal-overlay');
+  const statusEl = document.getElementById('update-modal-status');
+  const dateEl = document.getElementById('update-modal-date');
+  const notesEl = document.getElementById('update-modal-notes');
+  const progressWrap = document.getElementById('update-modal-progress-wrap');
+  const progressText = document.getElementById('update-modal-progress-text');
+  const installBtn = document.getElementById('btn-install-win-update');
+  const githubBtn = document.getElementById('btn-open-github-releases');
+
+  const runUpdateCheck = async () => {
+    if (statusEl) {
+      statusEl.textContent = state.language === 'en' ? 'Checking GitHub (sansanxm/xas)...' : 'Đang kiểm tra bản mới từ GitHub (sansanxm/xas)...';
+      statusEl.style.color = 'var(--text-main)';
+    }
+    if (dateEl) dateEl.style.display = 'none';
+    if (notesEl) notesEl.style.display = 'none';
+    if (installBtn) installBtn.style.display = 'none';
+    if (progressWrap) progressWrap.style.display = 'none';
+
+    try {
+      const m = await fetchGitHubUpdateManifest();
+      latestUpdateManifest = m;
+      const isNewer = m && m.version && compareSemver(m.version, APP_VERSION) > 0;
+      if (isNewer) {
+        if (statusEl) {
+          statusEl.textContent = state.language === 'en'
+            ? `🎉 New version available: v${m.version}`
+            : `🎉 Đã có phiên bản mới: v${m.version}`;
+          statusEl.style.color = 'var(--accent-purple)';
+        }
+        if (dateEl && m.release_date) {
+          dateEl.textContent = (state.language === 'en' ? 'Release date: ' : 'Ngày phát hành: ') + m.release_date;
+          dateEl.style.display = 'block';
+        }
+        if (notesEl && m.notes) {
+          notesEl.textContent = m.notes;
+          notesEl.style.display = 'block';
+        }
+        if (installBtn && m.win_setup_url) {
+          installBtn.style.display = 'inline-flex';
+        }
+      } else {
+        if (statusEl) {
+          statusEl.textContent = state.language === 'en'
+            ? `✓ You are using the latest version (v${APP_VERSION}).`
+            : `✓ Bạn đang dùng phiên bản mới nhất (v${APP_VERSION}).`;
+        }
+      }
+    } catch (err) {
+      if (statusEl) {
+        statusEl.textContent = `Phiên bản hiện tại: v${APP_VERSION} (${err.message || err})`;
+      }
+    }
+  };
+
+  safeBind('btn-check-updates', 'click', () => {
+    if (updateOverlay) updateOverlay.style.display = 'flex';
+    runUpdateCheck();
+  });
+  safeBind('btn-close-update-modal', 'click', () => {
+    if (updateOverlay) updateOverlay.style.display = 'none';
+  });
+  safeBind('btn-done-update-modal', 'click', () => {
+    if (updateOverlay) updateOverlay.style.display = 'none';
+  });
+  safeBind('btn-recheck-updates', 'click', () => runUpdateCheck());
+
+  safeBind('btn-open-github-releases', 'click', async () => {
+    const url = (latestUpdateManifest && latestUpdateManifest.release_page_url) || GITHUB_RELEASES_PAGE;
+    try {
+      await invokeTauri('open_external_url', { url });
+    } catch {
+      window.open(url, '_blank');
+    }
+  });
+
+  safeBind('btn-install-win-update', 'click', async () => {
+    if (!latestUpdateManifest || !latestUpdateManifest.win_setup_url) return;
+    if (progressWrap) progressWrap.style.display = 'block';
+    if (progressText) {
+      progressText.textContent = state.language === 'en'
+        ? 'Downloading & verifying SHA-256...'
+        : 'Đang tải bộ cài & xác thực SHA-256...';
+    }
+    if (installBtn) installBtn.disabled = true;
+    try {
+      await invokeTauri('download_and_launch_windows_update', {
+        url: latestUpdateManifest.win_setup_url,
+        expectedSha256: latestUpdateManifest.win_sha256 || ''
+      });
+    } catch (err) {
+      if (installBtn) installBtn.disabled = false;
+      if (progressWrap) progressWrap.style.display = 'none';
+      showToast((state.language === 'en' ? 'Update failed: ' : 'Lỗi cập nhật: ') + (err.message || err), 'error');
+    }
+  });
+
+  // Shortcuts Modal
+  const shortcutsOverlay = document.getElementById('shortcuts-modal-overlay');
+  safeBind('btn-shortcuts-guide', 'click', () => {
+    if (shortcutsOverlay) shortcutsOverlay.style.display = 'flex';
+  });
+  safeBind('btn-close-shortcuts-modal', 'click', () => {
+    if (shortcutsOverlay) shortcutsOverlay.style.display = 'none';
+  });
+  safeBind('btn-done-shortcuts-modal', 'click', () => {
+    if (shortcutsOverlay) shortcutsOverlay.style.display = 'none';
+  });
+
+  // System Settings Modal
+  const sysOverlay = document.getElementById('system-settings-modal-overlay');
+  const sysTrigger = document.getElementById('sys-trigger-mode');
+  const sysTheme = document.getElementById('sys-theme-mode');
+  const sysAccent = document.getElementById('sys-accent-color');
+  const sysLang = document.getElementById('sys-language');
+  const sysVocalDir = document.getElementById('sys-vocal-dir');
+
+  safeBind('btn-system-settings', 'click', async () => {
+    if (sysTrigger) sysTrigger.value = state.triggerMode || 'double';
+    if (sysTheme) sysTheme.value = state.theme || 'light';
+    if (sysAccent) sysAccent.value = state.accentColor || 'purple';
+    if (sysLang) sysLang.value = state.language || 'vi';
+    if (sysVocalDir) sysVocalDir.value = await getEffectiveVocalDir();
+    if (sysOverlay) sysOverlay.style.display = 'flex';
+  });
+  safeBind('btn-close-sys-settings', 'click', () => {
+    if (sysOverlay) sysOverlay.style.display = 'none';
+  });
+  safeBind('btn-done-sys-settings', 'click', () => {
+    if (sysOverlay) sysOverlay.style.display = 'none';
+  });
+
+  if (sysTrigger) {
+    sysTrigger.addEventListener('change', (e) => {
+      state.triggerMode = e.target.value;
+      saveUserSettings();
+      syncSettingsUI();
+    });
+  }
+  if (sysTheme) {
+    sysTheme.addEventListener('change', (e) => {
+      applyTheme(e.target.value);
+      saveUserSettings();
+      syncSettingsUI();
+    });
+  }
+  if (sysAccent) {
+    sysAccent.addEventListener('change', (e) => {
+      applyAccentColor(e.target.value);
+      saveUserSettings();
+      syncSettingsUI();
+    });
+  }
+  if (sysLang) {
+    sysLang.addEventListener('change', (e) => {
+      applyLanguage(e.target.value);
+      saveUserSettings();
+      syncSettingsUI();
+    });
+  }
+  safeBind('sys-btn-change-vocal-dir', 'click', async () => {
+    const chosen = await invokeTauri('choose_vocal_folder');
+    if (chosen) {
+      state.customVocalDir = chosen;
+      saveUserSettings();
+      if (sysVocalDir) sysVocalDir.value = chosen;
+      const inspDisplay = document.getElementById('karaoke-folder-display');
+      if (inspDisplay) inspDisplay.textContent = chosen;
+    }
+  });
+  safeBind('sys-btn-audio-devices', 'click', () => {
+    if (sysOverlay) sysOverlay.style.display = 'none';
+    const openBtn = document.getElementById('btn-open-device-modal');
+    if (openBtn) openBtn.click();
+  });
 }
 
 window.addEventListener('DOMContentLoaded', initApp);

@@ -170,6 +170,10 @@
               <button class="top-ctrl-btn top-ctrl-play" id="top-btn-play" title="Phát / Tạm dừng bài này">▶</button>
               <button class="top-ctrl-btn" id="top-btn-ff" title="Tiến 5 giây (→)">+5s ⏭</button>
               <button class="top-ctrl-btn" id="top-btn-loop" title="Lặp lại (Loop)">🔁</button>
+              <span class="top-ctrl-sep"></span>
+              <button class="top-ctrl-btn" id="top-btn-pause-all" title="Tạm dừng tất cả (Space)">⏸</button>
+              <button class="top-ctrl-btn" id="top-btn-fade-all" title="Giảm âm từ từ rồi tắt (Phím F)">📉 Fade All</button>
+              <button class="top-ctrl-btn top-ctrl-stop" id="top-btn-stop-all" title="Dừng toàn bộ ngay lập tức (Esc)">⏹ Stop All</button>
             </div>
           </div>
 
@@ -255,6 +259,24 @@
           <ul id="sets-list" class="sets-list">
             <!-- Dynamically populated -->
           </ul>
+        </div>
+
+        <!-- Xiao System Utility Stack (matching macOS Native & Xiao RM) -->
+        <div class="sidebar-utility-stack">
+          <button type="button" class="sidebar-utility-btn" id="btn-check-updates">
+            <span>🔄</span>
+            <span data-i18n="sidebarCheckUpdates">Kiểm tra Cập nhật</span>
+            <span class="sidebar-update-badge" id="sidebar-update-badge" style="display: none;"></span>
+          </button>
+          <button type="button" class="sidebar-utility-btn" id="btn-shortcuts-guide">
+            <span>⌨️</span>
+            <span data-i18n="sidebarShortcuts">Phím tắt &amp; Hướng dẫn</span>
+          </button>
+          <button type="button" class="sidebar-utility-btn" id="btn-system-settings">
+            <span>⚙️</span>
+            <span data-i18n="sidebarSystemSettings">Cài đặt hệ thống</span>
+          </button>
+          <div class="sidebar-copyright">© 2026 Xiao System • v2.0.0</div>
         </div>
 
         <div class="sidebar-footer">
@@ -347,9 +369,9 @@
             <div class="field-group">
               <div class="label-with-val">
                 <label for="insp-sound-fadein" data-i18n="inspFadeIn">Fade In (Nhỏ đến To)</label>
-                <span id="insp-fadein-val">0.0s</span>
+                <span id="insp-fadein-val">1.0s</span>
               </div>
-              <input type="range" id="insp-sound-fadein" min="0" max="5" step="0.5" value="0" />
+              <input type="range" id="insp-sound-fadein" min="0" max="10" step="0.5" value="1" />
             </div>
 
             <div class="field-group">
@@ -662,6 +684,124 @@
           <button class="stage-btn stage-btn-primary" id="btn-save-device-modal" data-i18n="dialogConfirm">
             Xác nhận
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Update Checker Modal (GitHub sansanxm/xas) -->
+    <div class="app-dialog-overlay" id="update-modal-overlay" style="display: none;">
+      <div class="app-dialog-card" style="max-width: 480px; text-align: left;">
+        <div class="app-dialog-header" style="justify-content: space-between; align-items: center; display: flex; margin-bottom: 12px;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span style="font-size: 24px;">🔄</span>
+            <div>
+              <h3 class="app-dialog-title" style="margin: 0;">Xiao Audio Stage</h3>
+              <div style="font-size: 11.5px; color: var(--text-secondary);">Phiên bản hiện tại: v2.0.0 • © 2026 Xiao System</div>
+            </div>
+          </div>
+          <button class="stage-btn-icon-close" id="btn-close-update-modal" style="background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-secondary); line-height: 1;">✕</button>
+        </div>
+        <div id="update-modal-status" style="font-size: 13.5px; font-weight: 700; margin-bottom: 8px; color: var(--text-main);">Đang kiểm tra bản mới từ GitHub...</div>
+        <div id="update-modal-date" style="font-size: 11.5px; color: var(--text-secondary); margin-bottom: 8px; display: none;"></div>
+        <div id="update-modal-notes" style="display: none; max-height: 120px; overflow-y: auto; padding: 10px; border-radius: 8px; background: rgba(0,0,0,0.04); font-size: 12px; color: var(--text-secondary); white-space: pre-wrap; margin-bottom: 12px;"></div>
+        <div id="update-modal-progress-wrap" style="display: none; margin-bottom: 12px;">
+          <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;" id="update-modal-progress-text">Đang tải bộ cài đặt...</div>
+          <div style="height: 6px; border-radius: 99px; background: rgba(139,92,246,0.18); overflow: hidden;">
+            <div id="update-modal-progress-bar" style="width: 100%; height: 100%; background: var(--accent-purple); animation: pulseLiveDot 1s infinite;"></div>
+          </div>
+        </div>
+        <div class="app-dialog-actions" style="justify-content: space-between; display: flex; align-items: center; gap: 8px; margin-top: 12px;">
+          <button class="stage-btn" id="btn-open-github-releases">Mở GitHub</button>
+          <div style="display: flex; gap: 8px;">
+            <button class="stage-btn" id="btn-recheck-updates">Kiểm tra lại</button>
+            <button class="stage-btn stage-btn-primary" id="btn-install-win-update" style="display: none;">⬇ Cập nhật &amp; Cài đặt</button>
+            <button class="stage-btn stage-btn-primary" id="btn-done-update-modal">Đóng</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Shortcuts & Quick Guide Modal -->
+    <div class="app-dialog-overlay" id="shortcuts-modal-overlay" style="display: none;">
+      <div class="app-dialog-card" style="max-width: 560px; text-align: left;">
+        <div class="app-dialog-header" style="justify-content: space-between; align-items: center; display: flex; margin-bottom: 12px;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span style="font-size: 22px;">⌨️</span>
+            <h3 class="app-dialog-title" style="margin: 0;" data-i18n="sidebarShortcuts">Phím tắt &amp; Hướng dẫn nhanh</h3>
+          </div>
+          <button class="stage-btn-icon-close" id="btn-close-shortcuts-modal" style="background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-secondary); line-height: 1;">✕</button>
+        </div>
+        <div class="shortcuts-guide-list" id="shortcuts-guide-list" style="display: flex; flex-direction: column; gap: 7px; max-height: 330px; overflow-y: auto; padding: 10px; border-radius: 10px; background: rgba(0,0,0,0.03); margin-bottom: 14px;">
+          <div class="shortcut-row"><kbd>1 → 0, Q → P, A → L, Z → M</kbd><span>Phát / Dừng nhanh bài hát theo hàng phím</span></div>
+          <div class="shortcut-row"><kbd>Space</kbd><span>Tạm dừng / Tiếp tục tất cả bài đang phát</span></div>
+          <div class="shortcut-row"><kbd>F</kbd><span>Giảm âm lượng từ từ rồi tắt (Fade All)</span></div>
+          <div class="shortcut-row"><kbd>Esc</kbd><span>Dừng toàn bộ âm thanh ngay lập tức</span></div>
+          <div class="shortcut-row"><kbd>Delete / Backspace</kbd><span>Xóa các bài nhạc đang được chọn</span></div>
+          <div class="shortcut-row"><kbd>Ctrl / ⌘ + Click</kbd><span>Chọn hoặc bỏ chọn nhiều bài cùng lúc</span></div>
+          <div class="shortcut-row"><kbd>Ctrl+S / Ctrl+Shift+S</kbd><span>Lưu nhanh / Lưu mới tệp dự án .xas</span></div>
+          <div class="shortcut-row"><kbd>Ctrl+O</kbd><span>Mở tệp chương trình .xas</span></div>
+          <div class="shortcut-row"><kbd>Tab</kbd><span>Chuyển chế độ Lưới (Grid) / Danh sách (List)</span></div>
+        </div>
+        <div class="app-dialog-actions" style="justify-content: space-between; display: flex; align-items: center;">
+          <span style="font-size: 11px; color: var(--text-muted);">© 2026 Xiao System</span>
+          <button class="stage-btn stage-btn-primary" id="btn-done-shortcuts-modal">Đóng</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- System Settings Modal -->
+    <div class="app-dialog-overlay" id="system-settings-modal-overlay" style="display: none;">
+      <div class="app-dialog-card" style="max-width: 490px; text-align: left;">
+        <div class="app-dialog-header" style="justify-content: space-between; align-items: center; display: flex; margin-bottom: 14px;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span style="font-size: 22px;">⚙️</span>
+            <h3 class="app-dialog-title" style="margin: 0;" data-i18n="sidebarSystemSettings">Cài đặt hệ thống</h3>
+          </div>
+          <button class="stage-btn-icon-close" id="btn-close-sys-settings" style="background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-secondary); line-height: 1;">✕</button>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px;">
+          <div class="field-group">
+            <label for="sys-trigger-mode">Chế độ chuột khi bấm bài</label>
+            <select id="sys-trigger-mode">
+              <option value="double">Nháy đúp để phát</option>
+              <option value="single">Nháy 1 lần để phát</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="sys-theme-mode">Giao diện Sáng / Tối</label>
+            <select id="sys-theme-mode">
+              <option value="light">Sáng (Light)</option>
+              <option value="dark">Tối (Dark)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="sys-accent-color">Màu chủ đạo</label>
+            <select id="sys-accent-color">
+              <option value="purple">Tím Neon (Cyber Purple)</option>
+              <option value="blue">Xanh Apple (Ocean Blue)</option>
+              <option value="green">Xanh Ngọc (Emerald Green)</option>
+              <option value="amber">Vàng Cam (Amber Sunset)</option>
+              <option value="stealth">Xám Titan (Midnight Stealth)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="sys-language">Ngôn ngữ</label>
+            <select id="sys-language">
+              <option value="vi">Tiếng Việt</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label>Thư mục lưu nhạc tách lời (AI Karaoke)</label>
+            <div style="display: flex; gap: 6px; align-items: center;">
+              <input type="text" id="sys-vocal-dir" readonly style="flex: 1; font-family: var(--font-mono); font-size: 11px;" />
+              <button class="stage-btn stage-btn-xs" id="sys-btn-change-vocal-dir">Đổi...</button>
+            </div>
+          </div>
+        </div>
+        <div class="app-dialog-actions" style="justify-content: space-between; display: flex; align-items: center;">
+          <button class="stage-btn stage-btn-soft" id="sys-btn-audio-devices">🔊 Thiết bị đầu ra...</button>
+          <button class="stage-btn stage-btn-primary" id="btn-done-sys-settings">Xong</button>
         </div>
       </div>
     </div>

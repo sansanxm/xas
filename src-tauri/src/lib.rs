@@ -1,11 +1,13 @@
 mod audio_device;
 mod demucs_service;
+mod updater_service;
 
 use audio_device::{get_audio_output_devices, set_audio_output_device};
 use demucs_service::{
   check_vocal_separation_cache, separate_vocals, save_temp_audio_file, read_binary_file,
   get_default_vocal_dir, open_directory, choose_vocal_folder
 };
+use updater_service::{fetch_github_manifest, open_external_url, download_and_launch_windows_update};
 
 #[tauri::command]
 fn exit_app(app_handle: tauri::AppHandle) {
@@ -35,6 +37,9 @@ pub fn run() {
       get_default_vocal_dir,
       open_directory,
       choose_vocal_folder,
+      fetch_github_manifest,
+      open_external_url,
+      download_and_launch_windows_update,
       exit_app,
       is_fullscreen,
       set_fullscreen,
