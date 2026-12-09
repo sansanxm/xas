@@ -329,7 +329,7 @@ struct AudioTrimmerSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 720)
+        .frame(width: 720, height: 520)
         .onAppear {
             loadInitialBuffer()
         }
@@ -444,7 +444,7 @@ struct AudioTrimmerSheet: View {
                 .frame(width: 3, height: height)
 
             Text(label)
-                .font(.system(size: 8, weight: .bold))
+                .font(.system(size: 10.5, weight: .bold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
@@ -461,7 +461,7 @@ struct AudioTrimmerSheet: View {
     private func readoutPill(title: String, value: String, highlight: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(.secondary)
             Text(value)
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
@@ -570,11 +570,8 @@ struct AudioTrimmerSheet: View {
     }
 
     private func closeSheet() {
-        if let onClose {
-            onClose()
-        } else {
-            dismiss()
-        }
+        store.trimmerTargetCue = nil
+        dismiss()
     }
 
     private func formatPreciseTime(_ seconds: Double) -> String {

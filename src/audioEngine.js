@@ -419,7 +419,7 @@ class AudioEngine {
             current.instSource.onended = null;
             current.instSource.stop();
           }
-        } catch (e) {}
+        } catch (e) { }
         if (this.onStateChange) {
           this.onStateChange(soundId, 'paused', current.pausedAt);
         }
@@ -437,7 +437,7 @@ class AudioEngine {
         play.instSource.onended = null;
         play.instSource.stop();
       }
-    } catch (e) {}
+    } catch (e) { }
 
     if (this.onStateChange) {
       this.onStateChange(soundId, 'paused', play.pausedAt);
@@ -574,7 +574,7 @@ class AudioEngine {
       // Hardware-scheduled stop on source node
       try {
         play.source.stop(now + fadeOutDuration);
-      } catch (e) {}
+      } catch (e) { }
 
       const instanceId = play.instanceId;
       play.stopTimeout = setTimeout(() => {
@@ -604,19 +604,19 @@ class AudioEngine {
         play.source.stop(0);
         play.source.disconnect();
       }
-    } catch (e) {}
+    } catch (e) { }
     try {
       if (play.instSource) {
         play.instSource.onended = null;
         play.instSource.stop(0);
         play.instSource.disconnect();
       }
-    } catch (e) {}
+    } catch (e) { }
     try {
       if (play.originalGain) play.originalGain.disconnect();
       if (play.instGain) play.instGain.disconnect();
       if (play.masterSoundGain) play.masterSoundGain.disconnect();
-    } catch (e) {}
+    } catch (e) { }
   }
 
   /**
@@ -687,14 +687,14 @@ class AudioEngine {
           play.source.stop(0);
           play.source.disconnect();
         }
-      } catch (e) {}
+      } catch (e) { }
       try {
         if (play.instSource) {
           play.instSource.onended = null;
           play.instSource.stop(0);
           play.instSource.disconnect();
         }
-      } catch (e) {}
+      } catch (e) { }
 
       if (play.stopTimeout) {
         clearTimeout(play.stopTimeout);

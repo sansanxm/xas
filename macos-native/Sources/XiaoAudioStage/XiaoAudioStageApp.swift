@@ -6,7 +6,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     weak var mainWindow: NSWindow?
     weak var store: AppStore?
     private var pendingURLs: [URL] = []
-    private var activeTrimmerWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
@@ -24,54 +23,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func bindStore(_ store: AppStore) {
         self.store = store
-        store.presentTrimmerHandler = { [weak self] cue in
-            self?.presentTrimmerSheet(for: cue)
-        }
         if !pendingURLs.isEmpty {
             let urls = pendingURLs
             pendingURLs.removeAll()
             for url in urls where url.pathExtension.lowercased() == "xas" {
                 store.openXASFile(from: url)
             }
-        }
-    }
-
-    func presentTrimmerSheet(for cue: SoundCue) {
-        guard let store = store,
-              let hostWindow = mainWindow ?? NSApp.keyWindow ?? NSApp.windows.first(where: { $0.canBecomeKey }) else {
-            store?.trimmerTargetCue = cue
-            return
-        }
-
-        if let existing = activeTrimmerWindow {
-            hostWindow.endSheet(existing)
-            activeTrimmerWindow = nil
-        }
-
-        let sheetWindow = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 500),
-            styleMask: [.titled, .closable],
-            backing: .buffered,
-            defer: false
-        )
-        sheetWindow.isReleasedWhenClosed = false
-
-        let root = AudioTrimmerSheet(cue: cue) { [weak self, weak hostWindow, weak sheetWindow] in
-            guard let hostWindow, let sheetWindow else { return }
-            hostWindow.endSheet(sheetWindow)
-            self?.activeTrimmerWindow = nil
-        }
-        .environmentObject(store)
-        .tint(store.settings.accent.color)
-        .preferredColorScheme(store.settings.theme.colorScheme)
-
-        let hosting = NSHostingController(rootView: root)
-        hosting.sizingOptions = .preferredContentSize
-        sheetWindow.contentViewController = hosting
-        activeTrimmerWindow = sheetWindow
-
-        hostWindow.beginSheet(sheetWindow) { [weak self] _ in
-            self?.activeTrimmerWindow = nil
         }
     }
 

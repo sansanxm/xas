@@ -40,8 +40,6 @@ final class AppStore: ObservableObject {
     @Published var draggingCueId: UUID? = nil
     @Published var dragHoverCueId: UUID? = nil
 
-    var presentTrimmerHandler: ((SoundCue) -> Void)? = nil
-
     let audio = AudioEngineManager()
 
     private let storeURL: URL
@@ -216,13 +214,9 @@ final class AppStore: ObservableObject {
     }
 
     func openTrimmer(for cue: SoundCue) {
-        if let handler = presentTrimmerHandler {
-            handler(cue)
-        } else {
-            trimmerTargetCue = nil
-            DispatchQueue.main.async {
-                self.trimmerTargetCue = cue
-            }
+        trimmerTargetCue = nil
+        DispatchQueue.main.async {
+            self.trimmerTargetCue = cue
         }
     }
 
