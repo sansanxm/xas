@@ -45,6 +45,7 @@ final class AppStore: ObservableObject {
     private let storeURL: URL
     private let settingsURL: URL
     private var toastTask: Task<Void, Never>?
+    private var lastSoundSelectedUptime: TimeInterval = 0
 
     init() {
         let appSupport = FileManager.default.homeDirectoryForCurrentUser
@@ -470,6 +471,7 @@ final class AppStore: ObservableObject {
     }
 
     func selectSound(_ id: UUID, toggle: Bool = false) {
+        lastSoundSelectedUptime = ProcessInfo.processInfo.systemUptime
         if toggle {
             if selectedSoundIds.contains(id) {
                 selectedSoundIds.remove(id)
@@ -488,6 +490,13 @@ final class AppStore: ObservableObject {
     func clearSoundSelection() {
         selectedSoundIds.removeAll()
         selectedSoundId = nil
+    }
+
+    func clearSoundSelectionIfBackgroundTap() {
+        guard ProcessInfo.processInfo.systemUptime - lastSoundSelectedUptime > 0.35 else {
+            return
+        }
+        clearSoundSelection()
     }
 
     func selectSet(_ id: UUID?) {

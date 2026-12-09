@@ -20,9 +20,9 @@ struct LicenseSheet: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.lang == .vi ? "Bản quyền Xiao Audio Stage" : "Xiao Audio Stage License")
-                        .font(.headline)
+                        .font(.title3.bold())
                     Text(eval.statusTitle)
-                        .font(.caption.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(eval.isActivated ? .green : .orange)
                 }
                 Spacer()
@@ -33,7 +33,7 @@ struct LicenseSheet: View {
             // Status Summary Card
             VStack(alignment: .leading, spacing: 6) {
                 Text(eval.statusDetail)
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -43,7 +43,7 @@ struct LicenseSheet: View {
                         Label(eval.planDisplayName, systemImage: "crown.fill")
                         Label(eval.expiresDisplay, systemImage: "clock.fill")
                     }
-                    .font(.caption.weight(.medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                     .padding(.top, 2)
                 } else {
@@ -52,15 +52,15 @@ struct LicenseSheet: View {
                             ? "• Bản miễn phí: Dùng tối đa 3 bài nhạc ở Hàng 1 (các ô còn lại và Hàng 2, 3, 4 bị khóa).\n• Bản Pro (1 tháng / 1 năm / Vĩnh viễn): Mở khóa đủ 4 hàng × 10 bài (40 bài/set), kéo thả tự do."
                             : "• Free plan: Up to 3 tracks in Row 1 (extra slots & Rows 2–4 locked).\n• Pro plan (1 Month / 1 Year / Lifetime): Unlocks all 4 rows × 10 tracks (40 per set)."
                     )
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                 }
 
                 HStack {
                     Text(store.lang == .vi ? "Mã máy của bạn (HWID):" : "Device Hardware ID:")
-                        .font(.caption.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                     Text(eval.hardwareId)
-                        .font(.system(.caption, design: .monospaced).bold())
+                        .font(.system(.subheadline, design: .monospaced).bold())
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
@@ -88,11 +88,11 @@ struct LicenseSheet: View {
                     store.lang == .vi ? "Thông tin Chủ sở hữu & Thanh toán bản quyền" : "License Owner & Payment Contact",
                     systemImage: "creditcard.fill"
                 )
-                .font(.caption.weight(.bold))
+                .font(.subheadline.weight(.bold))
                 .foregroundStyle(.blue)
 
                 HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 4) {
                             Text(store.lang == .vi ? "Chủ sở hữu:" : "Owner:")
                                 .foregroundStyle(.secondary)
@@ -103,7 +103,7 @@ struct LicenseSheet: View {
                             Text(store.lang == .vi ? "Điện thoại / Zalo:" : "Phone / Zalo:")
                                 .foregroundStyle(.secondary)
                             Text(LicenseManager.ownerPhone)
-                                .font(.system(.caption, design: .monospaced).bold())
+                                .font(.system(.subheadline, design: .monospaced).bold())
                             Button {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(LicenseManager.ownerPhone, forType: .string)
@@ -111,7 +111,7 @@ struct LicenseSheet: View {
                                 feedbackIsError = false
                             } label: {
                                 Image(systemName: "doc.on.doc")
-                                    .font(.caption2)
+                                    .font(.caption)
                             }
                             .buttonStyle(.borderless)
                         }
@@ -119,7 +119,7 @@ struct LicenseSheet: View {
                             Text("Email:")
                                 .foregroundStyle(.secondary)
                             Text(LicenseManager.ownerEmail)
-                                .font(.system(.caption, design: .monospaced).bold())
+                                .font(.system(.subheadline, design: .monospaced).bold())
                             Button {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(LicenseManager.ownerEmail, forType: .string)
@@ -127,27 +127,27 @@ struct LicenseSheet: View {
                                 feedbackIsError = false
                             } label: {
                                 Image(systemName: "doc.on.doc")
-                                    .font(.caption2)
+                                    .font(.caption)
                             }
                             .buttonStyle(.borderless)
                         }
                     }
-                    .font(.caption)
+                    .font(.subheadline)
 
                     Spacer()
 
-                    VStack(alignment: .trailing, spacing: 2) {
+                    VStack(alignment: .trailing, spacing: 3) {
                         Text(store.lang == .vi ? "Các gói thời hạn:" : "Available plans:")
-                            .font(.caption2.weight(.semibold))
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         Text("• 1 Tháng (30 ngày)\n• 1 Năm (365 ngày)\n• Vĩnh viễn")
-                            .font(.caption2)
+                            .font(.caption)
                             .multilineTextAlignment(.trailing)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
-            .padding(10)
+            .padding(12)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.blue.opacity(0.07)))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.blue.opacity(0.20), lineWidth: 0.8))
 
@@ -155,7 +155,7 @@ struct LicenseSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(store.lang == .vi ? "Mã kích hoạt (XAS1...):" : "License Key (XAS1...):")
-                        .font(.caption.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                     Spacer()
                     Button(store.lang == .vi ? "Dán từ Clipboard" : "Paste") {
                         if let clip = NSPasteboard.general.string(forType: .string) {
@@ -163,12 +163,12 @@ struct LicenseSheet: View {
                         }
                     }
                     .buttonStyle(.link)
-                    .font(.caption)
+                    .font(.subheadline)
                 }
 
                 TextEditor(text: $keyInput)
-                    .font(.system(.caption, design: .monospaced))
-                    .frame(height: 66)
+                    .font(.system(.subheadline, design: .monospaced))
+                    .frame(height: 76)
                     .padding(4)
                     .background(Color(nsColor: .textBackgroundColor))
                     .clipShape(RoundedRectangle(cornerRadius: 8))

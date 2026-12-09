@@ -51,8 +51,6 @@ build_sh.write_text(btxt, encoding="utf-8")
 
 ver_json = root / "version.json"
 vdata = json.loads(ver_json.read_text(encoding="utf-8"))
-vdata["version"] = ver
-vdata["release_date"] = today
 vdata["notes"] = notes
 ver_json.write_text(json.dumps(vdata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 

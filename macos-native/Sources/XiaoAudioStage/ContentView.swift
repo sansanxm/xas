@@ -252,14 +252,14 @@ struct ContentView: View {
                                 }
                                 if let fileName = set.savedFileName {
                                     Text(fileName)
-                                        .font(.system(size: 10))
+                                        .font(.system(size: 11.5))
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                 }
                             }
                             Spacer()
                             Text("\(set.sounds.count)")
-                                .font(.caption2.monospacedDigit().weight(.semibold))
+                                .font(.caption.monospacedDigit().weight(.semibold))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
@@ -341,8 +341,8 @@ struct ContentView: View {
                 }
 
                 Text("© 2026 Xiao System • v\(UpdateManager.currentVersion)")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
                     .padding(.top, 2)
             }
             .padding(.horizontal, 10)
@@ -374,15 +374,15 @@ struct ContentView: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
                 if let badge = badgeText {
                     Text(badge)
-                        .font(.system(size: 9.5, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 5)
+                        .padding(.horizontal, 6)
                         .padding(.vertical, 1.5)
                         .background(badgeColor, in: Capsule())
                 }
@@ -410,19 +410,23 @@ struct ContentView: View {
             nowPlayingBar
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    ForEach(0..<4, id: \.self) { rowIdx in
-                        rowSection(rowIdx)
+                ZStack(alignment: .topLeading) {
+                    Color(nsColor: .windowBackgroundColor)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            NSApp.keyWindow?.makeFirstResponder(nil)
+                            store.clearSoundSelectionIfBackgroundTap()
+                        }
+
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(0..<4, id: \.self) { rowIdx in
+                            rowSection(rowIdx)
+                        }
                     }
+                    .padding(18)
                 }
-                .padding(18)
             }
             .background(Color(nsColor: .windowBackgroundColor))
-            .contentShape(Rectangle())
-            .onTapGesture {
-                NSApp.keyWindow?.makeFirstResponder(nil)
-                store.clearSoundSelection()
-            }
         }
     }
 
@@ -450,7 +454,7 @@ struct ContentView: View {
                             ? (store.activePlayingSound!.isKaraoke ? "KARAOKE BEAT" : store.activePlayingSound!.playMode.shortLabel)
                             : (store.activeSet?.name ?? "Xiao Audio Stage")
                     )
-                    .font(.caption2.weight(.medium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                 }
                 .frame(width: 170, alignment: .leading)
@@ -458,9 +462,9 @@ struct ContentView: View {
 
             HStack(spacing: 8) {
                 Text(formatTime(isScrubbing ? scrubValue : audio.currentTime))
-                    .font(.caption.monospacedDigit())
+                    .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .frame(width: 40, alignment: .trailing)
+                    .frame(width: 44, alignment: .trailing)
 
                 StageScrubberBar(
                     currentTime: audio.currentTime,
@@ -478,9 +482,9 @@ struct ContentView: View {
                 .frame(height: 20)
 
                 Text(formatTime(audio.currentDuration))
-                    .font(.caption.monospacedDigit())
+                    .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .frame(width: 40, alignment: .leading)
+                    .frame(width: 44, alignment: .leading)
             }
 
             HStack(spacing: 6) {
@@ -529,26 +533,26 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(KeyboardRows.rowTitle(rowIdx, lang: store.lang))
-                    .font(.caption.weight(.bold))
+                    .font(.subheadline.weight(.bold))
                     .foregroundStyle(isRowLocked ? .tertiary : .secondary)
                     .textCase(.uppercase)
 
                 if rowIdx == 0 && !store.isLicensed {
                     Text("(\(cues.count)/3 \(store.lang == .vi ? "Miễn phí" : "Free"))")
-                        .font(.caption2.monospacedDigit())
+                        .font(.caption.monospacedDigit().weight(.medium))
                         .foregroundStyle(cues.count >= 3 ? .orange : .secondary)
                 } else if !cues.isEmpty {
                     Text("(\(cues.count))")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.tertiary)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
 
                 if isRowLocked {
                     Label(store.lang == .vi ? "Đã khóa • Bản Pro" : "Locked • Pro", systemImage: "lock.fill")
-                        .font(.caption2.weight(.semibold))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.orange)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2.5)
                         .background(Color.orange.opacity(0.12), in: Capsule())
                 }
 
@@ -559,7 +563,7 @@ struct ContentView: View {
                         store.openLicenseModal()
                     } label: {
                         Label(store.lang == .vi ? "Mở khóa Hàng \(rowIdx + 1)" : "Unlock Row \(rowIdx + 1)", systemImage: "lock.open.fill")
-                            .font(.caption.weight(.medium))
+                            .font(.subheadline.weight(.medium))
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(.orange)
@@ -573,7 +577,7 @@ struct ContentView: View {
                                 : (store.lang == .vi ? "Thêm nhạc" : "Add Audio"),
                             systemImage: (rowIdx == 0 && !store.isLicensed && cues.count >= 3) ? "lock.fill" : "plus.circle"
                         )
-                        .font(.caption.weight(.medium))
+                        .font(.subheadline.weight(.medium))
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle((rowIdx == 0 && !store.isLicensed && cues.count >= 3) ? .orange : store.settings.accent.color)
@@ -600,8 +604,8 @@ struct ContentView: View {
                                     ? "Kéo thả file nhạc vào đây hoặc nhấn \"Thêm nhạc\""
                                     : "Drag & drop audio files here or click \"Add Audio\"")
                         )
-                        .font(.caption)
-                        .foregroundStyle(isRowLocked ? Color.orange.opacity(0.9) : Color.secondary.opacity(0.6))
+                        .font(.subheadline)
+                        .foregroundStyle(isRowLocked ? Color.orange.opacity(0.9) : Color.secondary.opacity(0.7))
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: 64)
@@ -658,10 +662,10 @@ struct ContentView: View {
                                     .font(.system(size: 16, weight: .semibold))
                                     .foregroundStyle(.orange)
                                 Text(store.lang == .vi ? "Ô 4–10 bị khóa" : "Slots 4–10 Locked")
-                                    .font(.caption.weight(.bold))
+                                    .font(.subheadline.weight(.bold))
                                     .foregroundStyle(.primary)
                                 Text(store.lang == .vi ? "Kích hoạt Pro để mở" : "Activate Pro to unlock")
-                                    .font(.caption2)
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             .frame(width: 140, height: 118)
@@ -960,7 +964,7 @@ struct SoundPadCard: View {
                 .fill(.regularMaterial)
 
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(cue.swiftUIColor.opacity(isPlaying ? 0.20 : (isHovered ? 0.11 : 0.05)))
+                .fill(cue.swiftUIColor.opacity(isPlaying ? 0.22 : (isSelected ? 0.14 : (isHovered ? 0.10 : 0.05))))
 
             if isPlaying || isPaused {
                 GeometryReader { geo in
@@ -975,13 +979,13 @@ struct SoundPadCard: View {
                 HStack(spacing: 4) {
                     if let key = keyLabel {
                         Text(key)
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .frame(width: 21, height: 21)
+                            .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                            .frame(width: 23, height: 23)
                             .background(
-                                isPlaying ? cue.swiftUIColor : Color.primary.opacity(0.08),
+                                (isPlaying || isSelected) ? cue.swiftUIColor : Color.primary.opacity(0.08),
                                 in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                             )
-                            .foregroundStyle(isPlaying ? .white : .primary)
+                            .foregroundStyle((isPlaying || isSelected) ? .white : .primary)
                     }
 
                     Spacer(minLength: 2)
@@ -991,8 +995,8 @@ struct SoundPadCard: View {
                             .controlSize(.mini)
                     } else if cue.hasInstrumental {
                         Text(cue.isKaraoke ? "KAO" : "BEAT")
-                            .font(.system(size: 8.5, weight: .bold))
-                            .padding(.horizontal, 4)
+                            .font(.system(size: 10.5, weight: .bold))
+                            .padding(.horizontal, 5)
                             .padding(.vertical, 2)
                             .background(
                                 (cue.isKaraoke ? Color.purple : Color.green).opacity(0.2),
@@ -1003,13 +1007,13 @@ struct SoundPadCard: View {
 
                     if cue.loop {
                         Image(systemName: "repeat")
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 Text(cue.name)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1024,12 +1028,12 @@ struct SoundPadCard: View {
 
                 HStack(spacing: 4) {
                     Text(cue.playMode.shortLabel)
-                        .font(.system(size: 8.5, weight: .bold))
+                        .font(.system(size: 10.5, weight: .bold))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer(minLength: 2)
                     Text(formatTime(cue.duration))
-                        .font(.system(size: 9.5, design: .monospaced))
+                        .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -1053,14 +1057,14 @@ struct SoundPadCard: View {
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundStyle(.orange)
                             Text("Bản Pro")
-                                .font(.caption2.bold())
+                                .font(.caption.bold())
                                 .foregroundStyle(.orange)
                         }
                     }
                     .allowsHitTesting(false)
             }
         }
-        .frame(height: 118)
+        .frame(height: 124)
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(
@@ -1115,10 +1119,10 @@ struct SoundListRow: View {
             HStack(spacing: 12) {
                 if let key = keyLabel {
                     Text(key)
-                        .font(.caption.bold())
-                        .frame(width: 24, height: 24)
-                        .background(isPlaying ? cue.swiftUIColor : Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
-                        .foregroundStyle(isPlaying ? .white : .primary)
+                        .font(.subheadline.bold())
+                        .frame(width: 26, height: 26)
+                        .background((isPlaying || isSelected) ? cue.swiftUIColor : Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                        .foregroundStyle((isPlaying || isSelected) ? .white : .primary)
                 }
 
                 Circle()
@@ -1143,7 +1147,7 @@ struct SoundListRow: View {
 
                 if cue.hasInstrumental {
                     Text(cue.isKaraoke ? "KARAOKE" : "BEAT")
-                        .font(.caption2.bold())
+                        .font(.caption.bold())
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(.purple.opacity(0.18), in: Capsule())
@@ -1151,14 +1155,14 @@ struct SoundListRow: View {
                 }
 
                 Text(cue.playMode.shortLabel)
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 60, alignment: .trailing)
+                    .frame(width: 70, alignment: .trailing)
 
                 Text(formatTime(cue.duration))
-                    .font(.caption.monospacedDigit())
+                    .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .frame(width: 44, alignment: .trailing)
+                    .frame(width: 50, alignment: .trailing)
 
                 if isLocked {
                     Image(systemName: "lock.fill")

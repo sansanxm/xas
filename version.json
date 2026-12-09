@@ -1,7 +1,7 @@
 {
   "version": "2.1.0",
   "release_date": "2026-12-08",
-  "notes": "Kéo thả đổi vị trí bài nhạc mọi hàng, giới hạn miễn phí 3 bài Hàng 1, hệ thống bản quyền RSA-2048",
+  "notes": "Sửa triệt để giữ chọn bài khi nháy chuột để chỉnh bên phải, tăng cỡ chữ các mục rõ nét hơn",
   "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.1.0/XiaoAudioStage_Mac.zip",
   "mac_sha256": "f8c10f24552a0d18cb13da9e6b07b221c7af87d32a76e9d28c27807d2c51c2ff",
   "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.1.0/Xiao Audio Stage_2.1.0_x64-setup.exe",

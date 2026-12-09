@@ -116,11 +116,11 @@ struct InspectorView: View {
                         .fill(s.swiftUIColor)
                         .frame(width: 8, height: 8)
                     Text(s.name)
-                        .font(.caption.weight(.medium))
+                        .font(.subheadline.weight(.medium))
                         .lineLimit(1)
                     Spacer()
                     Text(formatTime(s.duration))
-                        .font(.caption2.monospacedDigit())
+                        .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
             }
@@ -164,7 +164,7 @@ struct InspectorView: View {
         // Name & Row
         VStack(alignment: .leading, spacing: 10) {
             Text(store.lang == .vi ? "Tên bài hát" : "Track Name")
-                .font(.caption.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
             TextField(
                 "",
@@ -176,7 +176,7 @@ struct InspectorView: View {
             .textFieldStyle(.roundedBorder)
 
             Text(store.lang == .vi ? "Hàng phím tắt" : "Keyboard Row")
-                .font(.caption.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.top, 4)
             Picker(
@@ -213,7 +213,7 @@ struct InspectorView: View {
         // Color Picker
         VStack(alignment: .leading, spacing: 8) {
             Text(store.lang == .vi ? "Màu sắc" : "Track Color")
-                .font(.caption.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 ForEach(colorPresets, id: \.self) { hex in
@@ -241,7 +241,7 @@ struct InspectorView: View {
         // Playback Settings
         VStack(alignment: .leading, spacing: 12) {
             Text(store.lang == .vi ? "Chế độ phát (Playback)" : "Playback Mode")
-                .font(.caption.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
 
             Picker(
@@ -263,10 +263,10 @@ struct InspectorView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(store.lang == .vi ? "Âm lượng" : "Volume")
-                        .font(.caption.weight(.medium))
+                        .font(.subheadline.weight(.medium))
                     Spacer()
                     Text("\(Int(sound.volume * 100))%")
-                        .font(.caption.monospacedDigit())
+                        .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
                 Slider(
@@ -283,10 +283,10 @@ struct InspectorView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Fade In")
-                        .font(.caption.weight(.medium))
+                        .font(.subheadline.weight(.medium))
                     Spacer()
                     Text(String(format: "%.1fs", sound.fadeIn))
-                        .font(.caption.monospacedDigit())
+                        .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
                 Slider(
@@ -303,10 +303,10 @@ struct InspectorView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Fade Out")
-                        .font(.caption.weight(.medium))
+                        .font(.subheadline.weight(.medium))
                     Spacer()
                     Text(String(format: "%.1fs", sound.fadeOut))
-                        .font(.caption.monospacedDigit())
+                        .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
                 Slider(
@@ -373,7 +373,7 @@ struct InspectorView: View {
                             ? (store.lang == .vi ? "Đã tách sẵn Beat Instrumental" : "Instrumental Beat Ready")
                             : (store.lang == .vi ? "Chưa tách Vocal cho bài này" : "Not separated yet"))
                 )
-                .font(.caption)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
             }
 
@@ -420,13 +420,13 @@ struct InspectorView: View {
                         store.lang == .vi ? "Thư mục lưu file" : "Storage Folder",
                         systemImage: "folder"
                     )
-                    .font(.caption.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                     Spacer()
                 }
 
                 Text(store.effectiveVocalDir)
-                    .font(.system(size: 10, design: .monospaced))
+                    .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .truncationMode(.middle)
@@ -529,7 +529,7 @@ struct InspectorView: View {
 
         VStack(alignment: .leading, spacing: 10) {
             Text(store.lang == .vi ? "Tên chương trình" : "Set Name")
-                .font(.caption.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
             TextField(
                 "",
@@ -541,7 +541,7 @@ struct InspectorView: View {
             .textFieldStyle(.roundedBorder)
 
             Text(store.lang == .vi ? "Màu đại diện" : "Set Color")
-                .font(.caption.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.top, 4)
 
@@ -568,7 +568,7 @@ struct InspectorView: View {
 
         VStack(alignment: .leading, spacing: 10) {
             Text(store.lang == .vi ? "Chế độ mặc định cho bài mới" : "Default Playback Mode")
-                .font(.caption.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
 
             Picker(
@@ -586,10 +586,10 @@ struct InspectorView: View {
 
             HStack {
                 Text(store.lang == .vi ? "Fade Out mặc định" : "Default Fade Out")
-                    .font(.caption.weight(.medium))
+                    .font(.subheadline.weight(.medium))
                 Spacer()
                 Text(String(format: "%.1fs", set.defaultFadeOut))
-                    .font(.caption.monospacedDigit())
+                    .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
             Slider(
@@ -605,7 +605,7 @@ struct InspectorView: View {
 
         VStack(alignment: .leading, spacing: 8) {
             Text(store.lang == .vi ? "Kịch bản & Ghi chú sân khấu" : "Stage Cue Script & Notes")
-                .font(.caption.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
             TextEditor(
                 text: Binding(
