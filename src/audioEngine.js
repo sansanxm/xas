@@ -165,6 +165,11 @@ class AudioEngine {
     return !!play && play.state === 'paused';
   }
 
+  isPausing(soundId) {
+    const play = this.activePlays.get(soundId);
+    return !!play && play.state === 'pausing';
+  }
+
   isFadingOut(soundId) {
     const play = this.activePlays.get(soundId);
     return !!play && play.state === 'fading_out';
@@ -365,17 +370,73 @@ class AudioEngine {
     return false;
   }
 
-  pause(soundId) {
+  pause(soundId, fadeOutDuration = null) {
     const play = this.activePlays.get(soundId);
     if (!play || play.state !== 'playing') return;
 
-    const elapsed = this.ctx.currentTime - play.startedAt + play.offset;
-    play.pausedAt = play.loop ? (elapsed % play.duration) : Math.min(elapsed, play.duration);
-    play.state = 'paused';
+    if (play.pauseTimeout) {
+      clearTimeout(play.pauseTimeout);
+      play.pauseTimeout = null;
+    }
+    if (play.stopTimeout) {
+      clearTimeout(play.stopTimeout);
+      play.stopTimeout = null;
+    }
 
+    const fade = fadeOutDuration !== null
+      ? fadeOutDuration
+      : ((play.sound && play.sound.fadeOut > 0.05) ? play.sound.fadeOut : 0.6);
+
+    const now = this.ctx.currentTime;
+    const elapsed = now - play.startedAt + play.offset;
+    play.pausedAt = play.loop ? (elapsed % play.duration) : Math.min(elapsed, play.duration);
+
+    if (fade > 0.05 && play.gainNode) {
+      play.state = 'pausing';
+      const curGain = play.gainNode.gain.value;
+      play.gainNode.gain.cancelScheduledValues(now);
+      play.gainNode.gain.setValueAtTime(Math.max(0.0001, curGain), now);
+      play.gainNode.gain.linearRampToValueAtTime(0.0001, now + fade);
+
+      if (this.onStateChange) {
+        this.onStateChange(soundId, 'pausing', play.pausedAt);
+      }
+
+      const instanceId = play.instanceId;
+      play.pauseTimeout = setTimeout(() => {
+        const current = this.activePlays.get(soundId);
+        if (!current || current.instanceId !== instanceId || current.state !== 'pausing') return;
+        const stopElapsed = this.ctx.currentTime - current.startedAt + current.offset;
+        current.pausedAt = current.loop ? (stopElapsed % current.duration) : Math.min(stopElapsed, current.duration);
+        current.state = 'paused';
+        current.pauseTimeout = null;
+        try {
+          if (current.source) {
+            current.source.onended = null;
+            current.source.stop();
+          }
+          if (current.instSource) {
+            current.instSource.onended = null;
+            current.instSource.stop();
+          }
+        } catch (e) {}
+        if (this.onStateChange) {
+          this.onStateChange(soundId, 'paused', current.pausedAt);
+        }
+      }, fade * 1000 + 20);
+      return;
+    }
+
+    play.state = 'paused';
     try {
-      play.source.stop();
-      if (play.instSource) play.instSource.stop();
+      if (play.source) {
+        play.source.onended = null;
+        play.source.stop();
+      }
+      if (play.instSource) {
+        play.instSource.onended = null;
+        play.instSource.stop();
+      }
     } catch (e) {}
 
     if (this.onStateChange) {
@@ -383,9 +444,35 @@ class AudioEngine {
     }
   }
 
-  resume(soundId, fadeIn = 0) {
+  resume(soundId, fadeIn = null) {
     const play = this.activePlays.get(soundId);
-    if (!play || play.state !== 'paused') return;
+    if (!play) return;
+
+    const targetFadeIn = fadeIn !== null
+      ? fadeIn
+      : ((play.sound && play.sound.fadeIn > 0.05) ? play.sound.fadeIn : 0.6);
+
+    if (play.state === 'pausing') {
+      if (play.pauseTimeout) {
+        clearTimeout(play.pauseTimeout);
+        play.pauseTimeout = null;
+      }
+      const now = this.ctx.currentTime;
+      const targetGain = play.sound.volume !== undefined ? play.sound.volume : 1.0;
+      const curGain = play.gainNode ? Math.max(0.0001, play.gainNode.gain.value) : 0.0001;
+      if (play.gainNode) {
+        play.gainNode.gain.cancelScheduledValues(now);
+        play.gainNode.gain.setValueAtTime(curGain, now);
+        play.gainNode.gain.linearRampToValueAtTime(targetGain, now + targetFadeIn);
+      }
+      play.state = 'playing';
+      if (this.onStateChange) {
+        this.onStateChange(soundId, 'playing', this.getPlaybackTime(soundId));
+      }
+      return;
+    }
+
+    if (play.state !== 'paused') return;
 
     const cached = this.bufferCache.get(soundId);
     if (!cached) return;
@@ -417,9 +504,9 @@ class AudioEngine {
     const masterSoundGain = this.ctx.createGain();
     const targetGain = play.sound.volume !== undefined ? play.sound.volume : 1.0;
 
-    if (fadeIn > 0.05) {
+    if (targetFadeIn > 0.05) {
       masterSoundGain.gain.setValueAtTime(0.0001, now);
-      masterSoundGain.gain.linearRampToValueAtTime(targetGain, now + fadeIn);
+      masterSoundGain.gain.linearRampToValueAtTime(targetGain, now + targetFadeIn);
     } else {
       masterSoundGain.gain.setValueAtTime(targetGain, now);
     }
@@ -572,8 +659,8 @@ class AudioEngine {
     }
     if (!hasPlaying) {
       for (const [id, play] of this.activePlays.entries()) {
-        if (play.state === 'paused') {
-          this.resume(id, 0.2);
+        if (play.state === 'paused' || play.state === 'pausing') {
+          this.resume(id);
         }
       }
     }

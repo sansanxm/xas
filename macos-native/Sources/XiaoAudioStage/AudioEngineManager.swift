@@ -36,8 +36,11 @@ final class AudioEngineManager: ObservableObject {
         var volume: Float
         var isKaraoke: Bool
         var loop: Bool
+        var fadeInDuration: Double
         var fadeOutDuration: Double
         var isPaused: Bool = false
+        var nodePaused: Bool = false
+        var pausedElapsedSec: Double = 0
         var fadeTask: Task<Void, Never>?
     }
 
@@ -364,6 +367,7 @@ final class AudioEngineManager: ObservableObject {
             volume: targetVol,
             isKaraoke: useKaraoke,
             loop: cue.loop,
+            fadeInDuration: cue.fadeIn,
             fadeOutDuration: cue.fadeOut
         )
 
@@ -467,24 +471,108 @@ final class AudioEngineManager: ObservableObject {
     func togglePauseAll() {
         guard !activeTracks.isEmpty else { return }
         let anyPlaying = activeTracks.values.contains { !$0.isPaused }
+
         for (id, var track) in activeTracks {
             let slot = slots[track.slotIndex]
-            if anyPlaying {
-                slot.origNode.pause()
-                if track.instrumentalBuffer != nil {
-                    slot.instNode.pause()
-                }
+            track.fadeTask?.cancel()
+            let gen = track.generation
+
+            if anyPlaying && !track.isPaused {
+                let capturedElapsed = currentElapsedTime(for: track)
+                track.pausedElapsedSec = capturedElapsed
                 track.isPaused = true
                 pausedIds.insert(id)
-            } else {
-                slot.origNode.play()
-                if track.instrumentalBuffer != nil {
-                    slot.instNode.play()
+                trackProgress[id] = track.duration > 0 ? min(1, max(0, capturedElapsed / track.duration)) : 0
+                if activeCueId == id {
+                    currentTime = capturedElapsed
                 }
+
+                let startOrigVol = slot.origNode.volume
+                let startInstVol = slot.instNode.volume
+                let pauseFade = track.fadeOutDuration > 0.05 ? track.fadeOutDuration : 0.6
+
+                track.fadeTask = animateVolume(
+                    duration: pauseFade,
+                    steps: 24,
+                    update: { [weak self] progress in
+                        guard let self = self,
+                              var t = self.activeTracks[id],
+                              t.generation == gen,
+                              t.isPaused else { return }
+                        let s = self.slots[t.slotIndex]
+                        let factor = Float(1.0 - progress)
+                        s.origNode.volume = startOrigVol * factor
+                        s.instNode.volume = startInstVol * factor
+
+                        let liveElapsed = self.liveNodeElapsedTime(for: t)
+                        t.pausedElapsedSec = liveElapsed
+                        self.activeTracks[id] = t
+                        self.trackProgress[id] = t.duration > 0 ? min(1, max(0, liveElapsed / t.duration)) : 0
+                        if self.activeCueId == id {
+                            self.currentTime = liveElapsed
+                        }
+                    },
+                    completion: { [weak self] in
+                        guard let self = self,
+                              var t = self.activeTracks[id],
+                              t.generation == gen,
+                              t.isPaused else { return }
+                        let s = self.slots[t.slotIndex]
+                        let finalElapsed = self.liveNodeElapsedTime(for: t)
+                        t.pausedElapsedSec = finalElapsed
+                        t.nodePaused = true
+                        s.origNode.pause()
+                        if t.instrumentalBuffer != nil {
+                            s.instNode.pause()
+                        }
+                        self.activeTracks[id] = t
+                        self.trackProgress[id] = t.duration > 0 ? min(1, max(0, finalElapsed / t.duration)) : 0
+                        if self.activeCueId == id {
+                            self.currentTime = finalElapsed
+                        }
+                    }
+                )
+                activeTracks[id] = track
+            } else if !anyPlaying && track.isPaused {
                 track.isPaused = false
                 pausedIds.remove(id)
+
+                if track.nodePaused {
+                    slot.origNode.volume = 0
+                    slot.instNode.volume = 0
+                    slot.origNode.play()
+                    if track.instrumentalBuffer != nil {
+                        slot.instNode.play()
+                    }
+                    track.nodePaused = false
+                }
+
+                let startOrigVol = slot.origNode.volume
+                let startInstVol = slot.instNode.volume
+                let resumeFade = track.fadeInDuration > 0.05 ? track.fadeInDuration : 0.6
+
+                track.fadeTask = animateVolume(
+                    duration: resumeFade,
+                    steps: 24,
+                    update: { [weak self] progress in
+                        guard let self = self,
+                              let t = self.activeTracks[id],
+                              t.generation == gen,
+                              !t.isPaused else { return }
+                        let s = self.slots[t.slotIndex]
+                        let p = Float(progress)
+                        if t.isKaraoke && t.instrumentalBuffer != nil {
+                            s.origNode.volume = startOrigVol * (1.0 - p)
+                            s.instNode.volume = startInstVol + (t.volume - startInstVol) * p
+                        } else {
+                            s.origNode.volume = startOrigVol + (t.volume - startOrigVol) * p
+                            s.instNode.volume = startInstVol * (1.0 - p)
+                        }
+                    },
+                    completion: nil
+                )
+                activeTracks[id] = track
             }
-            activeTracks[id] = track
         }
     }
 
@@ -568,6 +656,10 @@ final class AudioEngineManager: ObservableObject {
             track.slotIndex = newSlotIndex
             track.generation = newGen
             track.startFrameOffset = startFrame
+            if wasPaused {
+                track.pausedElapsedSec = clampedSeconds
+                track.nodePaused = true
+            }
 
             if wasPaused {
                 oldSlot.origNode.stop()
@@ -610,6 +702,10 @@ final class AudioEngineManager: ObservableObject {
             let gen = issueGeneration()
             track.generation = gen
             track.startFrameOffset = startFrame
+            if wasPaused {
+                track.pausedElapsedSec = clampedSeconds
+                track.nodePaused = true
+            }
             activeTracks[cue.id] = track
 
             slot.origNode.stop()
@@ -911,14 +1007,21 @@ final class AudioEngineManager: ObservableObject {
         }
     }
 
-    private func currentElapsedTime(for track: ActiveTrack) -> Double {
+    private func liveNodeElapsedTime(for track: ActiveTrack) -> Double {
         let slot = slots[track.slotIndex]
         guard let nodeTime = slot.origNode.lastRenderTime,
               let playerTime = slot.origNode.playerTime(forNodeTime: nodeTime) else {
-            return Double(track.startFrameOffset) / track.sampleRate
+            return track.isPaused ? track.pausedElapsedSec : (Double(track.startFrameOffset) / track.sampleRate)
         }
         let frames = track.startFrameOffset + playerTime.sampleTime
         return min(track.duration, max(0, Double(frames) / track.sampleRate))
+    }
+
+    private func currentElapsedTime(for track: ActiveTrack) -> Double {
+        if track.isPaused {
+            return track.pausedElapsedSec
+        }
+        return liveNodeElapsedTime(for: track)
     }
 
     private func startProgressLoop() {
@@ -927,6 +1030,15 @@ final class AudioEngineManager: ObservableObject {
                 guard let self = self, !self.playingIds.isEmpty else { return }
                 for id in self.playingIds {
                     guard let track = self.activeTracks[id] else { continue }
+                    if track.isPaused {
+                        let frozen = track.pausedElapsedSec
+                        self.trackProgress[id] = track.duration > 0 ? min(1, max(0, frozen / track.duration)) : 0
+                        if id == self.activeCueId {
+                            self.currentTime = frozen
+                            self.currentDuration = track.duration
+                        }
+                        continue
+                    }
                     let t = self.currentElapsedTime(for: track)
                     self.trackProgress[id] = track.duration > 0 ? min(1, max(0, t / track.duration)) : 0
                     if id == self.activeCueId {

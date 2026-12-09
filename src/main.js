@@ -199,10 +199,25 @@ function isSoundUnlocked(sound, set = getActiveSet()) {
   return idx >= 0 && idx < FREE_MAX_ROW1_TRACKS;
 }
 
+function showModalOverlay(overlayEl) {
+  if (!overlayEl) return;
+  overlayEl.style.display = 'flex';
+  requestAnimationFrame(() => overlayEl.classList.add('active'));
+}
+
+function hideModalOverlay(overlayEl) {
+  if (!overlayEl) return;
+  overlayEl.classList.remove('active');
+  setTimeout(() => {
+    if (!overlayEl.classList.contains('active')) {
+      overlayEl.style.display = 'none';
+    }
+  }, 180);
+}
+
 function openLicenseModal() {
   updateLicenseModalUI();
-  const overlay = document.getElementById('license-modal-overlay');
-  if (overlay) overlay.style.display = 'flex';
+  showModalOverlay(document.getElementById('license-modal-overlay'));
 }
 
 function updateLicenseSidebarUI() {
@@ -1167,6 +1182,20 @@ function renderTopPlayerBar() {
     btnLoop.classList.toggle('active', !!sound.loop);
   }
 
+  const btnPauseAll = document.getElementById('top-btn-pause-all');
+  if (btnPauseAll) {
+    let anyPaused = false;
+    let anyPlaying = false;
+    for (const [, p] of audioEngine.activePlays.entries()) {
+      if (p.state === 'paused' || p.state === 'pausing') anyPaused = true;
+      if (p.state === 'playing') anyPlaying = true;
+    }
+    btnPauseAll.textContent = (!anyPlaying && anyPaused) ? '▶' : '⏸';
+    btnPauseAll.title = (!anyPlaying && anyPaused)
+      ? (state.language === 'en' ? 'Resume (Space)' : 'Tiếp tục phát (Space)')
+      : (state.language === 'en' ? 'Pause All (Space)' : 'Tạm dừng tất cả (Space)');
+  }
+
   const duration = sound.duration || audioEngine.getSoundDuration(sound.id) || 0;
   if (timeTotal) timeTotal.textContent = formatTime(duration);
 
@@ -1478,7 +1507,6 @@ function renderDynamicRowsView(set) {
         tile.dataset.row = r;
         tile.dataset.col = colIdx;
         tile.style.setProperty('--tile-custom-color', soundColor);
-        tile.style.borderTop = `3px solid ${soundColor}`;
 
         const modeLabel = sound.playMode === 'solo' ? 'SOLO' :
                           sound.playMode === 'overlap' ? 'OVERLAP' : 'NEXT';
@@ -1486,24 +1514,24 @@ function renderDynamicRowsView(set) {
         const hotkey = ROW_HOTKEYS[r][colIdx] || '';
 
         const hasInst = !!audioEngine.getCachedInstrumental(sound.id) || !!sound.hasInstrumental;
-        const karaokeBadgeHtml = hasInst ? `<span class="tile-karaoke-badge ${sound.isKaraoke ? 'active' : ''}" title="${sound.isKaraoke ? 'Đang phát Beat (Karaoke)' : 'Có sẵn Beat AI'}">${sound.isKaraoke ? 'KARAOKE' : 'AI BEAT'}</span>` : '';
+        const karaokeBadgeHtml = hasInst ? `<span class="tile-karaoke-badge ${sound.isKaraoke ? 'active' : ''}" title="${sound.isKaraoke ? 'Đang phát Beat (Karaoke)' : 'Có sẵn Beat AI'}">${sound.isKaraoke ? 'KAO' : 'BEAT'}</span>` : '';
 
         tile.innerHTML = `
-          <div class="tile-header">
-            <div class="tile-title" title="${escapeHtml(sound.name)}">${escapeHtml(sound.name)}</div>
+          <div class="tile-top-meta">
+            <span class="tile-key-badge">${hotkey}</span>
             <div style="display: flex; align-items: center; gap: 4px;">
               ${karaokeBadgeHtml}
-              <span class="tile-mode-pill ${modeClass}">${modeLabel}</span>
+              <button class="tile-play-btn" data-action="quick-play" title="Phát ngay">${!unlocked ? '🔒' : (isPlaying ? '⏹' : '▶')}</button>
             </div>
           </div>
+          <div class="tile-title" title="${escapeHtml(sound.name)}">${escapeHtml(sound.name)}</div>
           <div class="tile-wave-container" id="wave-container-${sound.id}">
             <canvas class="tile-waveform-canvas" id="canvas-${sound.id}"></canvas>
             <div class="tile-wave-progress-overlay" id="overlay-${sound.id}"></div>
             <div class="tile-playhead" id="playhead-${sound.id}"></div>
           </div>
           <div class="tile-footer">
-            <span class="tile-key-badge">${hotkey}</span>
-            <button class="tile-play-btn" data-action="quick-play" title="Phát ngay">${!unlocked ? '🔒' : (isPlaying ? '⏹' : '▶')}</button>
+            <span class="tile-mode-pill ${modeClass}">${modeLabel}</span>
             <span class="tile-time" id="time-${sound.id}">${formatTime(sound.duration)}</span>
           </div>
           ${!unlocked ? '<div class="tile-lock-overlay"><span>🔒</span><span>Bản Pro</span></div>' : ''}
@@ -1571,7 +1599,7 @@ function renderDynamicRowsView(set) {
         tile.addEventListener('dragend', () => {
           draggedSoundId = null;
           document.querySelectorAll('.sound-tile').forEach(el => {
-            el.classList.remove('dragging', 'drag-over-left', 'drag-over-right');
+            el.classList.remove('dragging', 'drag-over-left', 'drag-over-right', 'yield-left', 'yield-right');
           });
           document.querySelectorAll('.stage-row-card').forEach(el => {
             el.classList.remove('drag-over-row');
@@ -1587,29 +1615,62 @@ function renderDynamicRowsView(set) {
           e.stopPropagation();
           e.dataTransfer.dropEffect = 'move';
 
+          document.querySelectorAll('.sound-tile').forEach(el => {
+            if (el !== tile) {
+              el.classList.remove('drag-over-left', 'drag-over-right', 'yield-left', 'yield-right');
+            }
+          });
+
           if (draggedSoundId === sound.id) {
-            tile.classList.remove('drag-over-left', 'drag-over-right');
+            tile.classList.remove('drag-over-left', 'drag-over-right', 'yield-left', 'yield-right');
             return;
           }
 
           const rect = tile.getBoundingClientRect();
           const mid = rect.left + rect.width / 2;
-          tile.classList.remove('drag-over-left', 'drag-over-right');
-          if (e.clientX < mid) {
-            tile.classList.add('drag-over-left');
+          const isBefore = e.clientX < mid;
+          tile.classList.remove('drag-over-left', 'drag-over-right', 'yield-left', 'yield-right');
+          if (isBefore) {
+            tile.classList.add('drag-over-left', 'yield-right');
           } else {
-            tile.classList.add('drag-over-right');
+            tile.classList.add('drag-over-right', 'yield-left');
+          }
+
+          // Nhường vị trí cho các thẻ lân cận trong cùng hàng
+          const siblings = Array.from(rowTrack.querySelectorAll('.sound-tile'));
+          const dragEl = document.getElementById(`tile-${draggedSoundId}`);
+          const srcIdx = dragEl && dragEl.parentElement === rowTrack ? siblings.indexOf(dragEl) : -1;
+          const tgtIdx = siblings.indexOf(tile);
+
+          if (srcIdx === -1) {
+            // Kéo từ hàng khác sang: đẩy các thẻ từ vị trí chèn trở đi sang phải
+            const shiftStart = isBefore ? tgtIdx : tgtIdx + 1;
+            siblings.forEach((sib, i) => {
+              if (i >= shiftStart && sib !== tile) sib.classList.add('yield-right');
+            });
+          } else if (srcIdx < tgtIdx) {
+            const shiftEnd = isBefore ? tgtIdx - 1 : tgtIdx;
+            siblings.forEach((sib, i) => {
+              if (i > srcIdx && i <= shiftEnd && sib !== tile) sib.classList.add('yield-left');
+            });
+          } else if (srcIdx > tgtIdx) {
+            const shiftStart = isBefore ? tgtIdx : tgtIdx + 1;
+            siblings.forEach((sib, i) => {
+              if (i >= shiftStart && i < srcIdx && sib !== tile) sib.classList.add('yield-right');
+            });
           }
         });
 
         tile.addEventListener('dragleave', (e) => {
           if (!tile.contains(e.relatedTarget)) {
-            tile.classList.remove('drag-over-left', 'drag-over-right');
+            tile.classList.remove('drag-over-left', 'drag-over-right', 'yield-left', 'yield-right');
           }
         });
 
         tile.addEventListener('drop', (e) => {
-          tile.classList.remove('drag-over-left', 'drag-over-right');
+          document.querySelectorAll('.sound-tile').forEach(el => {
+            el.classList.remove('drag-over-left', 'drag-over-right', 'yield-left', 'yield-right');
+          });
           if (!draggedSoundId || draggedSoundId === sound.id) return;
           e.preventDefault();
           e.stopPropagation();
@@ -2065,7 +2126,9 @@ function startRenderLoop() {
     const set = getActiveSet();
     if (set) {
       for (const sound of set.sounds) {
-        if (audioEngine.isPlaying(sound.id)) {
+        const playingNow = audioEngine.isPlaying(sound.id) || audioEngine.isPausing(sound.id);
+        const pausedNow = audioEngine.isPaused(sound.id);
+        if (playingNow || pausedNow) {
           const current = audioEngine.getPlaybackTime(sound.id);
           const duration = sound.duration || 1;
           const progressPercent = Math.min(100, (current / duration) * 100);
@@ -2080,7 +2143,7 @@ function startRenderLoop() {
           }
 
           const timeLabel = document.getElementById(`time-${sound.id}`);
-          if (timeLabel) {
+          if (timeLabel && playingNow) {
             const remaining = Math.max(0, duration - current);
             timeLabel.textContent = formatTime(remaining);
           }
@@ -2091,7 +2154,7 @@ function startRenderLoop() {
     // 3. Update Top Player Bar Scrubber in real-time
     const activeSound = getActiveOrSelectedSound();
     if (activeSound && !isScrubbingTop) {
-      const isPlaying = audioEngine.isPlaying(activeSound.id);
+      const isPlaying = audioEngine.isPlaying(activeSound.id) || audioEngine.isPausing(activeSound.id);
       const isPaused = audioEngine.isPaused(activeSound.id);
       const duration = activeSound.duration || audioEngine.getSoundDuration(activeSound.id) || 1;
 
@@ -3233,7 +3296,7 @@ function setupEventListeners() {
     if (!deviceModalOverlay || !devicesListEl) return;
     tempSelectedDeviceId = state.audioDeviceId || audioEngine.getOutputDevice() || 'default';
     devicesListEl.innerHTML = `<div style="padding: 16px; text-align: center; color: var(--text-secondary);">${state.language === 'en' ? 'Scanning output devices...' : 'Đang tìm kiếm thiết bị...'}</div>`;
-    deviceModalOverlay.style.display = 'flex';
+    showModalOverlay(deviceModalOverlay);
 
     const devices = await audioEngine.getAudioOutputDevices();
     renderDeviceOptionsList(devices);
@@ -3249,7 +3312,7 @@ function setupEventListeners() {
   });
 
   safeBind('btn-close-device-modal', 'click', () => {
-    if (deviceModalOverlay) deviceModalOverlay.style.display = 'none';
+    hideModalOverlay(deviceModalOverlay);
   });
 
   safeBind('btn-test-audio-device', 'click', () => {
@@ -3257,7 +3320,7 @@ function setupEventListeners() {
   });
 
   safeBind('btn-save-device-modal', 'click', async () => {
-    if (deviceModalOverlay) deviceModalOverlay.style.display = 'none';
+    hideModalOverlay(deviceModalOverlay);
     state.audioDeviceId = tempSelectedDeviceId;
     await audioEngine.setOutputDevice(tempSelectedDeviceId);
     saveUserSettings();
@@ -3653,7 +3716,7 @@ function escapeHtml(str) {
 // GITHUB AUTO-UPDATER & XIAO SYSTEM UTILITY MODALS (WINDOWS + CROSS-PLATFORM)
 // =========================================================================
 
-const APP_VERSION = '2.1.1';
+const APP_VERSION = '2.1.2';
 const GITHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/sansanxm/xas/main/version.json';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/sansanxm/xas/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/sansanxm/xas/releases';
@@ -3792,15 +3855,11 @@ function setupSidebarUtilityModals() {
   };
 
   safeBind('btn-check-updates', 'click', () => {
-    if (updateOverlay) updateOverlay.style.display = 'flex';
+    showModalOverlay(updateOverlay);
     runUpdateCheck();
   });
-  safeBind('btn-close-update-modal', 'click', () => {
-    if (updateOverlay) updateOverlay.style.display = 'none';
-  });
-  safeBind('btn-done-update-modal', 'click', () => {
-    if (updateOverlay) updateOverlay.style.display = 'none';
-  });
+  safeBind('btn-close-update-modal', 'click', () => hideModalOverlay(updateOverlay));
+  safeBind('btn-done-update-modal', 'click', () => hideModalOverlay(updateOverlay));
   safeBind('btn-recheck-updates', 'click', () => runUpdateCheck());
 
   safeBind('btn-open-github-releases', 'click', async () => {
@@ -3835,15 +3894,9 @@ function setupSidebarUtilityModals() {
 
   // Shortcuts Modal
   const shortcutsOverlay = document.getElementById('shortcuts-modal-overlay');
-  safeBind('btn-shortcuts-guide', 'click', () => {
-    if (shortcutsOverlay) shortcutsOverlay.style.display = 'flex';
-  });
-  safeBind('btn-close-shortcuts-modal', 'click', () => {
-    if (shortcutsOverlay) shortcutsOverlay.style.display = 'none';
-  });
-  safeBind('btn-done-shortcuts-modal', 'click', () => {
-    if (shortcutsOverlay) shortcutsOverlay.style.display = 'none';
-  });
+  safeBind('btn-shortcuts-guide', 'click', () => showModalOverlay(shortcutsOverlay));
+  safeBind('btn-close-shortcuts-modal', 'click', () => hideModalOverlay(shortcutsOverlay));
+  safeBind('btn-done-shortcuts-modal', 'click', () => hideModalOverlay(shortcutsOverlay));
 
   // System Settings Modal
   const sysOverlay = document.getElementById('system-settings-modal-overlay');
@@ -3859,14 +3912,10 @@ function setupSidebarUtilityModals() {
     if (sysAccent) sysAccent.value = state.accentColor || 'purple';
     if (sysLang) sysLang.value = state.language || 'vi';
     if (sysVocalDir) sysVocalDir.value = await getEffectiveVocalDir();
-    if (sysOverlay) sysOverlay.style.display = 'flex';
+    showModalOverlay(sysOverlay);
   });
-  safeBind('btn-close-sys-settings', 'click', () => {
-    if (sysOverlay) sysOverlay.style.display = 'none';
-  });
-  safeBind('btn-done-sys-settings', 'click', () => {
-    if (sysOverlay) sysOverlay.style.display = 'none';
-  });
+  safeBind('btn-close-sys-settings', 'click', () => hideModalOverlay(sysOverlay));
+  safeBind('btn-done-sys-settings', 'click', () => hideModalOverlay(sysOverlay));
 
   if (sysTrigger) {
     sysTrigger.addEventListener('change', (e) => {
@@ -3907,7 +3956,7 @@ function setupSidebarUtilityModals() {
     }
   });
   safeBind('sys-btn-audio-devices', 'click', () => {
-    if (sysOverlay) sysOverlay.style.display = 'none';
+    hideModalOverlay(sysOverlay);
     const openBtn = document.getElementById('btn-open-device-modal');
     if (openBtn) openBtn.click();
   });
@@ -3915,11 +3964,15 @@ function setupSidebarUtilityModals() {
   // License Modal Wiring
   const licOverlay = document.getElementById('license-modal-overlay');
   safeBind('btn-license-status', 'click', () => openLicenseModal());
-  safeBind('btn-close-license-modal', 'click', () => {
-    if (licOverlay) licOverlay.style.display = 'none';
-  });
-  safeBind('lic-btn-close', 'click', () => {
-    if (licOverlay) licOverlay.style.display = 'none';
+  safeBind('btn-close-license-modal', 'click', () => hideModalOverlay(licOverlay));
+  safeBind('lic-btn-close', 'click', () => hideModalOverlay(licOverlay));
+
+  // Backdrop click dismissal for all utility modals
+  [updateOverlay, shortcutsOverlay, sysOverlay, licOverlay, document.getElementById('audio-device-modal-overlay')].forEach((ov) => {
+    if (!ov) return;
+    ov.addEventListener('click', (e) => {
+      if (e.target === ov) hideModalOverlay(ov);
+    });
   });
   safeBind('lic-btn-copy-hwid', 'click', async () => {
     try { await navigator.clipboard.writeText(licenseEval.hardwareId || ''); } catch {}

@@ -37,6 +37,8 @@ final class AppStore: ObservableObject {
     @Published var activeSidebarModal: SidebarUtilityModal? = nil
     @Published var availableUpdateManifest: UpdateManifest? = nil
     @Published var licenseEval: XASLicenseEvaluation = LicenseManager.shared.loadCurrentEvaluation()
+    @Published var draggingCueId: UUID? = nil
+    @Published var dragHoverCueId: UUID? = nil
 
     var presentTrimmerHandler: ((SoundCue) -> Void)? = nil
 
@@ -448,6 +450,9 @@ final class AppStore: ObservableObject {
 
         selectedSoundId = movingCue.id
         selectedSoundIds = [movingCue.id]
+        lastSoundSelectedUptime = ProcessInfo.processInfo.systemUptime
+        draggingCueId = nil
+        dragHoverCueId = nil
         saveSets()
     }
 

@@ -1,7 +1,7 @@
 {
   "version": "2.1.1",
   "release_date": "2026-12-09",
-  "notes": "Phiên bản 2.1.1 — Cải tiến hiệu năng và trải nghiệm sân khấu.",
+  "notes": "Tạm dừng/chạy tiếp có Fade Out/In giữ đúng vị trí thanh trượt, hiệu ứng nhường vị trí khi kéo thả, sửa các nút góc trái Windows & đồng bộ giao diện macOS Native",
   "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.1.1/XiaoAudioStage_Mac.zip",
   "mac_sha256": "cf0d9aa96b820c6a7559718a03ee336e421532b4214be231efb370ec5b42c355",
   "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.1.1/Xiao Audio Stage_2.1.1_x64-setup.exe",

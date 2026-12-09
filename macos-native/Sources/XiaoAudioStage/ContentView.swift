@@ -9,6 +9,8 @@ struct InstantClickOverlay: NSViewRepresentable {
     let dragPayload: String?
     let onSingleClick: (_ isCommandPressed: Bool) -> Void
     let onTrigger: () -> Void
+    var onDragStart: (() -> Void)? = nil
+    var onDragEnd: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> ClickCatcherView {
         let view = ClickCatcherView()
@@ -16,6 +18,8 @@ struct InstantClickOverlay: NSViewRepresentable {
         view.dragPayload = dragPayload
         view.onSingleClick = onSingleClick
         view.onTrigger = onTrigger
+        view.onDragStart = onDragStart
+        view.onDragEnd = onDragEnd
         return view
     }
 
@@ -24,6 +28,8 @@ struct InstantClickOverlay: NSViewRepresentable {
         nsView.dragPayload = dragPayload
         nsView.onSingleClick = onSingleClick
         nsView.onTrigger = onTrigger
+        nsView.onDragStart = onDragStart
+        nsView.onDragEnd = onDragEnd
     }
 
     final class ClickCatcherView: NSView, NSDraggingSource {
@@ -31,6 +37,8 @@ struct InstantClickOverlay: NSViewRepresentable {
         var dragPayload: String? = nil
         var onSingleClick: ((_ isCommandPressed: Bool) -> Void)?
         var onTrigger: (() -> Void)?
+        var onDragStart: (() -> Void)?
+        var onDragEnd: (() -> Void)?
 
         private var mouseDownEvent: NSEvent?
         private var mouseDownPoint: NSPoint = .zero
@@ -80,6 +88,7 @@ struct InstantClickOverlay: NSViewRepresentable {
                 dragItem.setDraggingFrame(bounds, contents: nil)
             }
 
+            onDragStart?()
             beginDraggingSession(with: [dragItem], event: mouseDownEvent ?? event, source: self)
         }
 
@@ -98,6 +107,11 @@ struct InstantClickOverlay: NSViewRepresentable {
 
         func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
             context == .withinApplication ? .move : []
+        }
+
+        func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+            didStartDrag = false
+            onDragEnd?()
         }
     }
 }
@@ -625,6 +639,7 @@ struct ContentView: View {
                 HStack(spacing: 8) {
                     ForEach(Array(cues.enumerated()), id: \.element.id) { colIdx, cue in
                         let cueLocked = !store.isSoundUnlocked(cue)
+                        let yieldInfo = computeYieldEffect(forRowCues: cues, colIdx: colIdx, cueId: cue.id)
                         SoundPadCard(
                             cue: cue,
                             keyLabel: KeyboardRows.keyLabel(row: rowIdx, index: colIdx),
@@ -633,6 +648,9 @@ struct ContentView: View {
                             isPaused: audio.pausedIds.contains(cue.id),
                             isSeparating: store.separatingIds.contains(cue.id),
                             isLocked: cueLocked,
+                            isBeingDragged: store.draggingCueId == cue.id,
+                            yieldOffsetX: yieldInfo.offsetX,
+                            insertIndicatorSide: yieldInfo.indicatorSide,
                             progress: audio.trackProgress[cue.id] ?? 0,
                             triggerMode: store.settings.triggerMode,
                             onSelect: { isCmd in store.selectSound(cue.id, toggle: isCmd) },
@@ -646,6 +664,18 @@ struct ContentView: View {
                                 }
                             },
                             onSeparate: { store.separateVocals(for: cue) },
+                            onDragStart: { store.draggingCueId = cue.id },
+                            onDragEnd: {
+                                store.draggingCueId = nil
+                                store.dragHoverCueId = nil
+                            },
+                            onHoverTargeted: { targeted in
+                                if targeted {
+                                    store.dragHoverCueId = cue.id
+                                } else if store.dragHoverCueId == cue.id {
+                                    store.dragHoverCueId = nil
+                                }
+                            },
                             onDropCue: { draggedId in
                                 store.moveSound(id: draggedId, toRow: rowIdx, ontoTargetId: cue.id)
                             }
@@ -727,6 +757,33 @@ struct ContentView: View {
             guard !valid.isEmpty else { return false }
             store.addAudioURLs(valid, toRow: rowIdx)
             return true
+        }
+    }
+
+    private func computeYieldEffect(forRowCues cues: [SoundCue], colIdx: Int, cueId: UUID) -> (offsetX: CGFloat, indicatorSide: Int) {
+        guard let dragId = store.draggingCueId,
+              let hoverId = store.dragHoverCueId,
+              dragId != hoverId,
+              let hoverIdx = cues.firstIndex(where: { $0.id == hoverId }) else {
+            return (0, 0)
+        }
+
+        if let srcIdx = cues.firstIndex(where: { $0.id == dragId }) {
+            // Dragging inside the same row
+            if srcIdx < hoverIdx {
+                let offset: CGFloat = (colIdx > srcIdx && colIdx <= hoverIdx) ? -14 : 0
+                let side = (colIdx == hoverIdx) ? 1 : 0 // right edge of target
+                return (offset, side)
+            } else {
+                let offset: CGFloat = (colIdx >= hoverIdx && colIdx < srcIdx) ? 14 : 0
+                let side = (colIdx == hoverIdx) ? -1 : 0 // left edge of target
+                return (offset, side)
+            }
+        } else {
+            // Dragging from another row into this row
+            let offset: CGFloat = colIdx >= hoverIdx ? 14 : 0
+            let side = (colIdx == hoverIdx) ? -1 : 0
+            return (offset, side)
         }
     }
 
@@ -946,6 +1003,9 @@ struct SoundPadCard: View {
     let isPaused: Bool
     let isSeparating: Bool
     let isLocked: Bool
+    var isBeingDragged: Bool = false
+    var yieldOffsetX: CGFloat = 0
+    var insertIndicatorSide: Int = 0 // -1 = left, +1 = right, 0 = none
     let progress: Double
     let triggerMode: TriggerMode
     let onSelect: (_ isCommandPressed: Bool) -> Void
@@ -953,6 +1013,9 @@ struct SoundPadCard: View {
     let onTrim: () -> Void
     let onDelete: () -> Void
     let onSeparate: () -> Void
+    var onDragStart: (() -> Void)? = nil
+    var onDragEnd: (() -> Void)? = nil
+    var onHoverTargeted: ((Bool) -> Void)? = nil
     let onDropCue: (UUID) -> Void
 
     @State private var isHovered = false
@@ -1045,7 +1108,9 @@ struct SoundPadCard: View {
                 triggerMode: triggerMode,
                 dragPayload: isLocked ? nil : "XAS_CUE:\(cue.id.uuidString)",
                 onSingleClick: onSelect,
-                onTrigger: onTrigger
+                onTrigger: onTrigger,
+                onDragStart: onDragStart,
+                onDragEnd: onDragEnd
             )
 
             if isLocked {
@@ -1072,8 +1137,21 @@ struct SoundPadCard: View {
                     lineWidth: (isSelected || isDropTargeted) ? 2.5 : 1
                 )
         )
+        .overlay(alignment: insertIndicatorSide >= 0 ? .trailing : .leading) {
+            if insertIndicatorSide != 0 {
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: 4, height: 94)
+                    .shadow(color: Color.accentColor.opacity(0.55), radius: 5)
+                    .offset(x: insertIndicatorSide > 0 ? 6 : -6)
+            }
+        }
         .shadow(color: isPlaying ? cue.swiftUIColor.opacity(0.20) : .black.opacity(0.04), radius: isPlaying ? 8 : 3, y: 2)
-        .scaleEffect(isDropTargeted ? 1.03 : (isHovered ? 1.01 : 1.0))
+        .opacity(isBeingDragged ? 0.35 : 1.0)
+        .offset(x: yieldOffsetX)
+        .scaleEffect(isBeingDragged ? 0.94 : (isDropTargeted ? 1.02 : (isHovered ? 1.01 : 1.0)))
+        .animation(.spring(response: 0.24, dampingFraction: 0.78), value: yieldOffsetX)
+        .animation(.spring(response: 0.22, dampingFraction: 0.8), value: insertIndicatorSide)
         .animation(.easeOut(duration: 0.12), value: isHovered)
         .onHover { isHovered = $0 }
         .dropDestination(for: String.self) { items, _ in
@@ -1085,6 +1163,7 @@ struct SoundPadCard: View {
             return true
         } isTargeted: { targeted in
             isDropTargeted = targeted
+            onHoverTargeted?(targeted)
         }
         .contextMenu {
             Button(isPlaying ? "Dừng / Stop" : "Phát / Play", action: onTrigger)
