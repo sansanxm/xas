@@ -1,10 +1,10 @@
 {
-  "version": "2.1.0",
-  "release_date": "2026-12-08",
-  "notes": "Sửa triệt để giữ chọn bài khi nháy chuột để chỉnh bên phải, tăng cỡ chữ các mục rõ nét hơn",
-  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.1.0/XiaoAudioStage_Mac.zip",
-  "mac_sha256": "f8c10f24552a0d18cb13da9e6b07b221c7af87d32a76e9d28c27807d2c51c2ff",
-  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.1.0/Xiao Audio Stage_2.1.0_x64-setup.exe",
-  "win_sha256": "b3329d1b6ff565babf2737f1585f2310d5cdcc19a0fc287e2d91c40d083e41d3",
-  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.1.0"
+  "version": "2.1.1",
+  "release_date": "2026-12-09",
+  "notes": "Phiên bản 2.1.1 — Cải tiến hiệu năng và trải nghiệm sân khấu.",
+  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.1.1/XiaoAudioStage_Mac.zip",
+  "mac_sha256": "cf0d9aa96b820c6a7559718a03ee336e421532b4214be231efb370ec5b42c355",
+  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.1.1/Xiao Audio Stage_2.1.1_x64-setup.exe",
+  "win_sha256": "fa9b0ee5a9b6e468f855f8539d58b4fdcc2aee4ab0f61151a43dbb4474a61c03",
+  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.1.1"
 }
