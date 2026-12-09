@@ -1,10 +1,10 @@
 {
-  "version": "2.1.1",
+  "version": "2.1.2",
   "release_date": "2026-12-09",
-  "notes": "Tạm dừng/chạy tiếp có Fade Out/In giữ đúng vị trí thanh trượt, hiệu ứng nhường vị trí khi kéo thả, sửa các nút góc trái Windows & đồng bộ giao diện macOS Native",
-  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.1.1/XiaoAudioStage_Mac.zip",
-  "mac_sha256": "cf0d9aa96b820c6a7559718a03ee336e421532b4214be231efb370ec5b42c355",
-  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.1.1/Xiao Audio Stage_2.1.1_x64-setup.exe",
-  "win_sha256": "fa9b0ee5a9b6e468f855f8539d58b4fdcc2aee4ab0f61151a43dbb4474a61c03",
-  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.1.1"
+  "notes": "Phiên bản 2.1.2 — Cải tiến hiệu năng và trải nghiệm sân khấu.",
+  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.1.2/XiaoAudioStage_Mac.zip",
+  "mac_sha256": "8acaeebda8d5181e4824b1a75d05afc24f1473057d3c64a50fa6628d45752d31",
+  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.1.2/Xiao Audio Stage_2.1.2_x64-setup.exe",
+  "win_sha256": "11e8d55bc8e7c5db41562b9eb42e0941f2b522b5c8833816fc1ee9b7f753da77",
+  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.1.2"
 }
