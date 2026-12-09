@@ -1,10 +1,10 @@
 {
-  "version": "2.1.2",
+  "version": "2.1.3",
   "release_date": "2026-12-09",
-  "notes": "Sửa triệt để lỗi crash khi bấm Cắt/Trim bài nhạc trên macOS",
-  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.1.2/XiaoAudioStage_Mac.zip",
-  "mac_sha256": "8acaeebda8d5181e4824b1a75d05afc24f1473057d3c64a50fa6628d45752d31",
-  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.1.2/Xiao Audio Stage_2.1.2_x64-setup.exe",
-  "win_sha256": "11e8d55bc8e7c5db41562b9eb42e0941f2b522b5c8833816fc1ee9b7f753da77",
-  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.1.2"
+  "notes": "Phiên bản 2.1.3 — Cải tiến hiệu năng và trải nghiệm sân khấu.",
+  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.1.3/XiaoAudioStage_Mac.zip",
+  "mac_sha256": "555a3d791ffe3f07a2f3b22bb010eea5bfc70f235eef0bc0ddb9c9f8ee289bb3",
+  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.1.3/Xiao Audio Stage_2.1.3_x64-setup.exe",
+  "win_sha256": "966a4c065b6d67b0de236c37835094ddc7e7963dc4ca0bdebffd25d6d2741ba5",
+  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.1.3"
 }
