@@ -195,12 +195,17 @@ struct PlayingWaveformBarsView: View {
     @ObservedObject var progressModel: AudioProgressModel
 
     var body: some View {
-        WaveformCanvas(
-            peaks: peaks,
-            color: color,
-            progress: progressModel.trackProgress[cueId] ?? 0,
-            isPlaying: true
-        )
+        let p = max(0.0001, min(1.0, CGFloat(progressModel.trackProgress[cueId] ?? 0)))
+        ZStack(alignment: .leading) {
+            StaticWaveformBarsView(peaks: peaks, color: color.opacity(0.28))
+                .equatable()
+            StaticWaveformBarsView(peaks: peaks, color: color)
+                .equatable()
+                .mask(alignment: .leading) {
+                    Rectangle()
+                        .scaleEffect(x: p, y: 1, anchor: .leading)
+                }
+        }
     }
 }
 
@@ -210,13 +215,11 @@ struct PlayingCardProgressOverlay: View {
     @ObservedObject var progressModel: AudioProgressModel
 
     var body: some View {
-        let p = max(0, min(1, progressModel.trackProgress[cueId] ?? 0))
-        GeometryReader { geo in
-            Rectangle()
-                .fill(color.opacity(0.18))
-                .frame(width: geo.size.width * CGFloat(p))
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        let p = max(0.0001, min(1.0, CGFloat(progressModel.trackProgress[cueId] ?? 0)))
+        Rectangle()
+            .fill(color.opacity(0.18))
+            .scaleEffect(x: p, y: 1, anchor: .leading)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -716,7 +719,6 @@ struct ContentView: View {
                     Image(systemName: store.activePlayingSound != nil ? "waveform" : "music.note")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(store.activePlayingSound?.swiftUIColor ?? .secondary)
-                        .symbolEffect(.variableColor.iterative, isActive: store.activePlayingSound != nil && audio.pausedIds.isEmpty)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -1261,7 +1263,7 @@ struct SoundPadCard: View {
     var body: some View {
         ZStack(alignment: .leading) {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(.regularMaterial)
+                .fill(Color(nsColor: .controlBackgroundColor))
 
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(cue.swiftUIColor.opacity(isPlaying ? 0.22 : (isSelected ? 0.14 : (isHovered ? 0.10 : 0.05))))
@@ -1376,7 +1378,7 @@ struct SoundPadCard: View {
 
             if isLocked {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(.ultraThinMaterial.opacity(0.88))
+                    .fill(Color(nsColor: .windowBackgroundColor).opacity(0.86))
                     .overlay {
                         VStack(spacing: 4) {
                             Image(systemName: "lock.fill")
@@ -1407,7 +1409,7 @@ struct SoundPadCard: View {
                     .offset(x: insertIndicatorSide > 0 ? 6 : -6)
             }
         }
-        .shadow(color: isPlaying ? cue.swiftUIColor.opacity(0.20) : .black.opacity(0.04), radius: isPlaying ? 8 : 3, y: 2)
+        .shadow(color: isPlaying ? cue.swiftUIColor.opacity(0.18) : .clear, radius: isPlaying ? 5 : 0, y: 1)
         .opacity(isBeingDragged ? 0.35 : 1.0)
         .offset(x: yieldOffsetX)
         .scaleEffect(isBeingDragged ? 0.94 : (isDropTargeted ? 1.02 : (isHovered ? 1.01 : 1.0)))

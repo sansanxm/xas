@@ -59,14 +59,14 @@ export const ROW_META = [
 // Stage Audio Color Palette Presets
 export const COLOR_PRESETS = [
   { id: 'purple', name: 'Tím / Purple', hex: '#8B5CF6', waveLight: '#C4B5FD' },
-  { id: 'blue',   name: 'Xanh dương / Blue', hex: '#3B82F6', waveLight: '#93C5FD' },
-  { id: 'cyan',   name: 'Xanh ngọc / Cyan', hex: '#06B6D4', waveLight: '#67E8F9' },
-  { id: 'emerald',name: 'Xanh lá / Green', hex: '#10B981', waveLight: '#6EE7B7' },
-  { id: 'amber',  name: 'Vàng cam / Amber', hex: '#F59E0B', waveLight: '#FCD34D' },
+  { id: 'blue', name: 'Xanh dương / Blue', hex: '#3B82F6', waveLight: '#93C5FD' },
+  { id: 'cyan', name: 'Xanh ngọc / Cyan', hex: '#06B6D4', waveLight: '#67E8F9' },
+  { id: 'emerald', name: 'Xanh lá / Green', hex: '#10B981', waveLight: '#6EE7B7' },
+  { id: 'amber', name: 'Vàng cam / Amber', hex: '#F59E0B', waveLight: '#FCD34D' },
   { id: 'orange', name: 'Cam / Orange', hex: '#F97316', waveLight: '#FDBA74' },
-  { id: 'rose',   name: 'Đỏ hồng / Rose', hex: '#F43F5E', waveLight: '#FDA4AF' },
-  { id: 'red',    name: 'Đỏ / Red', hex: '#EF4444', waveLight: '#FCA5A5' },
-  { id: 'slate',  name: 'Xám chì / Slate', hex: '#64748B', waveLight: '#CBD5E1' }
+  { id: 'rose', name: 'Đỏ hồng / Rose', hex: '#F43F5E', waveLight: '#FDA4AF' },
+  { id: 'red', name: 'Đỏ / Red', hex: '#EF4444', waveLight: '#FCA5A5' },
+  { id: 'slate', name: 'Xám chì / Slate', hex: '#64748B', waveLight: '#CBD5E1' }
 ];
 
 export function getWaveColors(hex) {
@@ -537,7 +537,7 @@ async function initApp() {
 
   // Silent background check for updates on GitHub (sansanxm/xas)
   setTimeout(() => {
-    checkForUpdatesSilently().catch(() => {});
+    checkForUpdatesSilently().catch(() => { });
   }, 2500);
 }
 
@@ -931,8 +931,8 @@ function moveSound(soundId, targetRow, targetSoundId = null, position = 'before'
     showToast(
       !isLicensed()
         ? (state.language === 'en'
-            ? 'Free version is limited to 3 tracks in Row 1. Activate Pro to unlock!'
-            : 'Bản miễn phí chỉ dùng tối đa 3 bài cho Hàng 1. Kích hoạt Pro để mở khóa!')
+          ? 'Free version is limited to 3 tracks in Row 1. Activate Pro to unlock!'
+          : 'Bản miễn phí chỉ dùng tối đa 3 bài cho Hàng 1. Kích hoạt Pro để mở khóa!')
         : (state.language === 'en' ? 'Each row can contain up to 10 tracks.' : 'Mỗi hàng chỉ được chứa tối đa 10 bài hát.'),
       'error'
     );
@@ -1238,7 +1238,7 @@ function renderTopPlayerBar() {
   if (trackBadge) {
     trackBadge.style.display = 'inline-block';
     trackBadge.textContent = sound.playMode === 'solo' ? 'SOLO' :
-                             sound.playMode === 'overlap' ? 'OVERLAP' : 'NEXT';
+      sound.playMode === 'overlap' ? 'OVERLAP' : 'NEXT';
     trackBadge.className = `top-track-badge ${sound.playMode || 'solo'}`;
   }
 
@@ -1341,10 +1341,10 @@ function renderTrackEQPanel() {
   const presetsHtml = (showPanel && sound)
     ? `<div class="eq-controls-right">
          ${EQ_PRESETS.map(p => {
-           const active = presetId === p.id;
-           const style = active ? `style="background: ${accent}33; color: ${accent};"` : '';
-           return `<button class="eq-preset-pill ${active ? 'active' : ''}" data-eq-preset="${p.id}" ${style}>${isEn ? p.en : p.vi}</button>`;
-         }).join('')}
+      const active = presetId === p.id;
+      const style = active ? `style="background: ${accent}33; color: ${accent};"` : '';
+      return `<button class="eq-preset-pill ${active ? 'active' : ''}" data-eq-preset="${p.id}" ${style}>${isEn ? p.en : p.vi}</button>`;
+    }).join('')}
          ${presetId === 'custom' ? `<span class="eq-preset-pill active" style="background: ${accent}26; color: ${accent}; cursor: default;">${isEn ? 'Custom' : 'Tuỳ chỉnh'}</span>` : ''}
          <span class="eq-divider"></span>
          <button class="eq-bypass-btn ${eqEnabled ? '' : 'bypassed'}" id="eq-btn-bypass">${eqEnabled ? (isEn ? 'Active' : 'Đang bật') : 'Bypass'}</button>
@@ -1379,17 +1379,17 @@ function renderTrackEQPanel() {
                <path id="eq-curve-path" d="${paths.stroke}" fill="none" stroke="${eqEnabled ? accent : '#94A3B8'}" stroke-opacity="0.88" stroke-width="2" stroke-linecap="round" />
              </svg>
              ${EQ_BANDS_FREQ.map((freq, idx) => {
-               const g = gains[idx];
-               const pctFromTop = 50 - (g / 12) * 42;
-               const fillTop = Math.min(50, pctFromTop);
-               const fillHeight = Math.abs(pctFromTop - 50);
-               const isChanged = Math.abs(g) > 0.05;
-               const labelVal = !isChanged ? '0.0' : (g > 0 ? `+${g.toFixed(1)}` : g.toFixed(1));
-               const activeCol = eqEnabled ? accent : '#94A3B8';
-               const ledStyle = (eqEnabled && isChanged) ? `background: ${accent}; box-shadow: 0 0 6px ${accent};` : '';
-               const fillGlow = eqEnabled ? `box-shadow: 0 0 6px ${accent}66;` : '';
-               const valStyle = (isChanged && eqEnabled && sound) ? `style="color: ${accent};"` : '';
-               return `
+      const g = gains[idx];
+      const pctFromTop = 50 - (g / 12) * 42;
+      const fillTop = Math.min(50, pctFromTop);
+      const fillHeight = Math.abs(pctFromTop - 50);
+      const isChanged = Math.abs(g) > 0.05;
+      const labelVal = !isChanged ? '0.0' : (g > 0 ? `+${g.toFixed(1)}` : g.toFixed(1));
+      const activeCol = eqEnabled ? accent : '#94A3B8';
+      const ledStyle = (eqEnabled && isChanged) ? `background: ${accent}; box-shadow: 0 0 6px ${accent};` : '';
+      const fillGlow = eqEnabled ? `box-shadow: 0 0 6px ${accent}66;` : '';
+      const valStyle = (isChanged && eqEnabled && sound) ? `style="color: ${accent};"` : '';
+      return `
                  <div class="eq-fader-col" data-eq-band="${idx}" title="${freq} Hz (Nháy đúp đưa về 0 dB)">
                    <div class="eq-val-label" id="eq-val-${idx}" ${valStyle}>${labelVal}</div>
                    <div class="eq-fader-hit" data-eq-band="${idx}">
@@ -1411,7 +1411,7 @@ function renderTrackEQPanel() {
                    </div>
                    <div class="eq-freq-label">${EQ_BANDS_LABELS[idx]}Hz</div>
                  </div>`;
-             }).join('')}
+    }).join('')}
            </div>
          </div>
        </div>`
@@ -1756,8 +1756,8 @@ function renderDynamicRowsView(set) {
     const addLabel = rowLocked
       ? (state.language === 'en' ? `🔒 Unlock ${meta.name}` : `🔒 Mở khóa ${meta.name}`)
       : (rowAtFreeCap
-          ? (state.language === 'en' ? '🔒 Unlock more slots' : '🔒 Mở khóa thêm ô')
-          : `+ ${t('addTrackBtn')} (${meta.name})`);
+        ? (state.language === 'en' ? '🔒 Unlock more slots' : '🔒 Mở khóa thêm ô')
+        : `+ ${t('addTrackBtn')} (${meta.name})`);
 
     const lockBadgeHtml = rowLocked
       ? `<span class="stage-row-locked-badge">${state.language === 'en' ? '🔒 Locked • Pro' : '🔒 Đã khóa • Bản Pro'}</span>`
@@ -1791,11 +1791,11 @@ function renderDynamicRowsView(set) {
       emptyZone.dataset.row = r;
       const emptyLabel = rowLocked
         ? (state.language === 'en'
-            ? `${meta.name} is locked in Free plan (3 tracks max in Row 1) — Click to activate Pro`
-            : `${meta.name} bị khóa ở bản Miễn phí (chỉ dùng 3 bài Hàng 1) — Nhấn để kích hoạt Pro`)
+          ? `${meta.name} is locked in Free plan (3 tracks max in Row 1) — Click to activate Pro`
+          : `${meta.name} bị khóa ở bản Miễn phí (chỉ dùng 3 bài Hàng 1) — Nhấn để kích hoạt Pro`)
         : (state.language === 'en'
-            ? `Drag & drop audio files into ${meta.name} (${meta.desc})`
-            : `Kéo thả nhạc vào ${meta.name} (${meta.desc})`);
+          ? `Drag & drop audio files into ${meta.name} (${meta.desc})`
+          : `Kéo thả nhạc vào ${meta.name} (${meta.desc})`);
       emptyZone.innerHTML = `
         <span class="dropzone-plus">${rowLocked ? '🔒' : '+'}</span>
         <span class="dropzone-label">${emptyLabel}</span>
@@ -1882,7 +1882,7 @@ function renderDynamicRowsView(set) {
         tile.style.setProperty('--tile-custom-color', soundColor);
 
         const modeLabel = sound.playMode === 'solo' ? 'SOLO' :
-                          sound.playMode === 'overlap' ? 'OVERLAP' : 'NEXT';
+          sound.playMode === 'overlap' ? 'OVERLAP' : 'NEXT';
         const modeClass = sound.playMode === 'solo' ? 'solo' : 'overlap';
         const hotkey = ROW_HOTKEYS[r][colIdx] || '';
 
@@ -1965,7 +1965,7 @@ function renderDynamicRowsView(set) {
           try {
             e.dataTransfer.setData('text/plain', sound.id);
             e.dataTransfer.setData('application/x-stage-sound', sound.id);
-          } catch (err) {}
+          } catch (err) { }
           setTimeout(() => {
             if (draggedSoundId === sound.id) {
               tile.classList.add('dragging');
@@ -2212,7 +2212,7 @@ function renderListView(set) {
 
     const statusClass = isPlaying ? 'playing' : (isPaused ? 'paused' : '');
     const modeDesc = sound.playMode === 'solo' ? t('modeSolo') :
-                     sound.playMode === 'overlap' ? t('modeOverlap') : t('modeNext');
+      sound.playMode === 'overlap' ? t('modeOverlap') : t('modeNext');
     const playBtnText = isPlaying ? t('btnStop') : t('btnPlay');
     const trimBtnText = t('btnTrim');
 
@@ -2498,8 +2498,30 @@ audioEngine.onStateChange = (soundId) => {
 function startRenderLoop() {
   const vuLeft = document.getElementById('vu-left');
   const vuRight = document.getElementById('vu-right');
+  let lastTickMs = 0;
+  let wasIdle = true;
 
-  function loop() {
+  function loop(nowMs) {
+    if (nowMs - lastTickMs < 85) {
+      requestAnimationFrame(loop);
+      return;
+    }
+    lastTickMs = nowMs;
+
+    const hasActive = audioEngine.activePlays.size > 0;
+    if (!hasActive) {
+      if (!wasIdle) {
+        wasIdle = true;
+        if (vuLeft && vuRight) {
+          vuLeft.style.width = '0%';
+          vuRight.style.width = '0%';
+        }
+      }
+      requestAnimationFrame(loop);
+      return;
+    }
+    wasIdle = false;
+
     // 1. Update VU Meters
     const levels = audioEngine.getVULevels();
     if (vuLeft && vuRight) {
@@ -2523,14 +2545,15 @@ function startRenderLoop() {
 
           const playhead = document.getElementById(`playhead-${sound.id}`);
           if (playhead) {
-            playhead.style.display = 'block';
+            if (playhead.style.display !== 'block') playhead.style.display = 'block';
             playhead.style.left = `${progressPercent}%`;
           }
 
           const timeLabel = document.getElementById(`time-${sound.id}`);
           if (timeLabel && playingNow) {
             const remaining = Math.max(0, duration - current);
-            timeLabel.textContent = formatTime(remaining);
+            const nextText = formatTime(remaining);
+            if (timeLabel.textContent !== nextText) timeLabel.textContent = nextText;
           }
         }
       }
@@ -2551,7 +2574,8 @@ function startRenderLoop() {
       }
 
       const topCurrent = document.getElementById('top-time-current');
-      if (topCurrent) topCurrent.textContent = formatTime(current);
+      const nextTopText = formatTime(current);
+      if (topCurrent && topCurrent.textContent !== nextTopText) topCurrent.textContent = nextTopText;
 
       const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (current / duration) * 100)) : 0;
       const seekFill = document.getElementById('top-seek-bar-fill');
@@ -3652,7 +3676,7 @@ function setupEventListeners() {
 
     devices.forEach((dev) => {
       const isSelected = String(dev.deviceId) === String(tempSelectedDeviceId) ||
-                         (tempSelectedDeviceId === 'default' && dev.isDefault);
+        (tempSelectedDeviceId === 'default' && dev.isDefault);
       const item = document.createElement('div');
       item.className = 'audio-device-option' + (isSelected ? ' active' : '');
       item.dataset.deviceId = dev.deviceId;
@@ -4101,7 +4125,7 @@ function escapeHtml(str) {
 // GITHUB AUTO-UPDATER & XIAO SYSTEM UTILITY MODALS (WINDOWS + CROSS-PLATFORM)
 // =========================================================================
 
-const APP_VERSION = '2.2.5';
+const APP_VERSION = '2.2.6';
 const GITHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/sansanxm/xas/main/version.json';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/sansanxm/xas/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/sansanxm/xas/releases';
@@ -4364,15 +4388,15 @@ function setupSidebarUtilityModals() {
     });
   });
   safeBind('lic-btn-copy-hwid', 'click', async () => {
-    try { await navigator.clipboard.writeText(licenseEval.hardwareId || ''); } catch {}
+    try { await navigator.clipboard.writeText(licenseEval.hardwareId || ''); } catch { }
     updateLicenseModalUI(state.language === 'en' ? 'Copied Hardware ID!' : 'Đã sao chép Mã máy!', false);
   });
   safeBind('lic-btn-copy-phone', 'click', async () => {
-    try { await navigator.clipboard.writeText('0971986343'); } catch {}
+    try { await navigator.clipboard.writeText('0971986343'); } catch { }
     updateLicenseModalUI('Đã sao chép SĐT 0971986343!', false);
   });
   safeBind('lic-btn-copy-email', 'click', async () => {
-    try { await navigator.clipboard.writeText('seosanxm@gmail.com'); } catch {}
+    try { await navigator.clipboard.writeText('seosanxm@gmail.com'); } catch { }
     updateLicenseModalUI('Đã sao chép Email seosanxm@gmail.com!', false);
   });
   safeBind('lic-btn-paste-key', 'click', async () => {
@@ -4380,7 +4404,7 @@ function setupSidebarUtilityModals() {
       const clip = await navigator.clipboard.readText();
       const input = document.getElementById('license-key-input');
       if (input && clip) input.value = clip;
-    } catch {}
+    } catch { }
   });
   safeBind('lic-btn-activate', 'click', async () => {
     const input = document.getElementById('license-key-input');
@@ -4493,7 +4517,7 @@ function openYouTubeModal(row = 0) {
       if (ytInput && clip) {
         ytInput.value = ytInput.value.trim() ? `${ytInput.value.trim()}\n${clip}` : clip;
       }
-    } catch {}
+    } catch { }
   });
 
   ytBtnImport?.addEventListener('click', async () => {

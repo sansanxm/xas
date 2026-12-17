@@ -1,7 +1,7 @@
 {
   "version": "2.2.5",
   "release_date": "2026-12-17",
-  "notes": "Phiên bản 2.2.5 — Cải tiến hiệu năng và trải nghiệm sân khấu.",
+  "notes": "Khắc phục triệt để giật lag khi cuộn trong lúc đang phát nhạc trên macOS & Windows",
   "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.5/XiaoAudioStage_Mac.zip",
   "mac_sha256": "9bae735779e84056149c29811b0301bb49531c9c648de13eafad8b22e339243b",
   "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.5/Xiao Audio Stage_2.2.5_x64-setup.exe",

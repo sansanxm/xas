@@ -1086,9 +1086,17 @@ final class AudioEngineManager: ObservableObject {
     }
 
     private func startProgressLoop() {
-        progressTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
+        progressTimer = Timer.scheduledTimer(withTimeInterval: 0.20, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self = self, !self.playingIds.isEmpty else { return }
+                var hasUnpaused = false
+                for id in self.playingIds {
+                    if let track = self.activeTracks[id], !track.isPaused {
+                        hasUnpaused = true
+                        break
+                    }
+                }
+                guard hasUnpaused else { return }
                 for id in self.playingIds {
                     guard let track = self.activeTracks[id], !track.isPaused else { continue }
                     let t = self.currentElapsedTime(for: track)
