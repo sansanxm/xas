@@ -1,10 +1,10 @@
 {
-  "version": "2.2.7",
+  "version": "2.2.8",
   "release_date": "2026-12-17",
   "notes": "Ẩn hoàn toàn cửa sổ dòng lệnh đen khi khởi động trên Windows & chỉnh gọn thanh menu",
-  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.7/XiaoAudioStage_Mac.zip",
-  "mac_sha256": "5cf89f55b343bf9780d1b64ae9e0a6ab25af6dd722ebe4f19761eb67179a7599",
-  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.7/Xiao Audio Stage_2.2.7_x64-setup.exe",
-  "win_sha256": "561d9c5213c7daf84da245bf1652f73c4d59d352dc5eca37ad30a651f985dd98",
-  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.2.7"
+  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.8/XiaoAudioStage_Mac.zip",
+  "mac_sha256": "ebd057ef1e35bd2816515440d5d4b664ef6cf31a0b2add03c959e4aab455d767",
+  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.8/Xiao Audio Stage_2.2.8_x64-setup.exe",
+  "win_sha256": "b10fba0248e9b49d1a63700fd6ca324a8d780597ed9d4b3a0a294c6ed51705d9",
+  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.2.8"
 }
