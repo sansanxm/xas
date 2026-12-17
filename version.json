@@ -1,7 +1,7 @@
 {
   "version": "2.2.2",
   "release_date": "2026-12-17",
-  "notes": "Thêm bộ chỉnh âm EQ 8-Band riêng từng bài (Preset, Bypass, lưu theo bài & .xas) cho macOS & Windows",
+  "notes": "Nâng cấp đồ họa EQ 8-Band dạng bàn mixer phần cứng 3D trực quan cho macOS & Windows",
   "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.2/XiaoAudioStage_Mac.zip",
   "mac_sha256": "843f9c00c87738513b8a10868661094ed5a002306f871953898c32d8ded342f2",
   "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.2/Xiao Audio Stage_2.2.2_x64-setup.exe",

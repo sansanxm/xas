@@ -1296,7 +1296,7 @@ function getTrackEQTarget() {
   return { sound: null, isPlayingFallback: false };
 }
 
-function buildEQCurveSvgPath(gains, width = 700, height = 80) {
+function buildEQCurveSvgPaths(gains, width = 700, height = 96) {
   const midY = height / 2;
   const pts = gains.map((g, i) => {
     const x = (width * i) / 7;
@@ -1304,14 +1304,17 @@ function buildEQCurveSvgPath(gains, width = 700, height = 80) {
     const y = midY - norm * (height / 2);
     return { x, y };
   });
-  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  let stroke = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
   for (let i = 1; i < pts.length; i++) {
     const prev = pts[i - 1];
     const curr = pts[i];
     const midX = ((prev.x + curr.x) / 2).toFixed(1);
-    d += ` C ${midX} ${prev.y.toFixed(1)}, ${midX} ${curr.y.toFixed(1)}, ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`;
+    stroke += ` C ${midX} ${prev.y.toFixed(1)}, ${midX} ${curr.y.toFixed(1)}, ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`;
   }
-  return d;
+  const fill = `M ${pts[0].x.toFixed(1)} ${midY.toFixed(1)} L ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} ` +
+    stroke.slice(stroke.indexOf('C')) +
+    ` L ${pts[pts.length - 1].x.toFixed(1)} ${midY.toFixed(1)} Z`;
+  return { stroke, fill };
 }
 
 function renderTrackEQPanel() {
@@ -1326,6 +1329,7 @@ function renderTrackEQPanel() {
   const accent = sound ? (sound.color || '#8B5CF6') : '#8B5CF6';
   const presetId = sound ? matchingEQPresetId(gains) : 'flat';
   const hasChanges = gains.some(g => Math.abs(g) > 0.05);
+  const paths = buildEQCurveSvgPaths(gains);
 
   const trackBadgeHtml = sound
     ? `<span class="eq-track-pill" style="background: ${accent}20; color: var(--text-main);">
@@ -1350,37 +1354,66 @@ function renderTrackEQPanel() {
 
   const fadersHtml = showPanel
     ? `<div class="eq-console-body ${!sound ? 'disabled' : (!eqEnabled ? 'bypassed' : '')}">
-         <div class="eq-db-scale">
-           <span>+12</span>
-           <span>0 dB</span>
-           <span>-12</span>
-         </div>
-         <div class="eq-sliders-area" id="eq-sliders-area">
-           <svg class="eq-curve-svg" viewBox="0 0 700 80" preserveAspectRatio="none">
-             <line x1="0" y1="40" x2="700" y2="40" stroke="currentColor" stroke-opacity="0.12" stroke-dasharray="4 4" />
-             <path id="eq-curve-path" d="${buildEQCurveSvgPath(gains)}" fill="none" stroke="${eqEnabled ? accent : '#94A3B8'}" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round" />
-           </svg>
-           ${EQ_BANDS_FREQ.map((freq, idx) => {
-             const g = gains[idx];
-             const pctFromTop = 50 - (g / 12) * 44;
-             const fillTop = Math.min(50, pctFromTop);
-             const fillHeight = Math.abs(pctFromTop - 50);
-             const labelVal = Math.abs(g) < 0.05 ? '0' : (g > 0 ? `+${g.toFixed(1)}` : g.toFixed(1));
-             const activeCol = eqEnabled ? accent : '#94A3B8';
-             const valStyle = (Math.abs(g) > 0.05 && eqEnabled && sound) ? `style="color: ${accent};"` : '';
-             return `
-               <div class="eq-fader-col" data-eq-band="${idx}">
-                 <div class="eq-val-label" id="eq-val-${idx}" ${valStyle}>${labelVal}</div>
-                 <div class="eq-fader-hit" data-eq-band="${idx}" title="${freq} Hz">
-                   <div class="eq-fader-track">
-                     <div class="eq-zero-tick"></div>
-                     <div class="eq-fader-fill" id="eq-fill-${idx}" style="top: ${fillTop}%; height: ${fillHeight}%; background: ${activeCol};"></div>
-                     <div class="eq-fader-thumb" id="eq-thumb-${idx}" style="top: ${pctFromTop}%; border-color: ${activeCol};"></div>
+         <div class="eq-hardware-chassis">
+           <div class="eq-db-scale">
+             <span>+12</span>
+             <span>+6</span>
+             <span class="zero">0 dB</span>
+             <span>-6</span>
+             <span>-12</span>
+           </div>
+           <div class="eq-sliders-area" id="eq-sliders-area">
+             <svg class="eq-curve-svg" viewBox="0 0 700 96" preserveAspectRatio="none">
+               <defs>
+                 <linearGradient id="eq-area-grad" x1="0" y1="0" x2="0" y2="1">
+                   <stop offset="0%" stop-color="${eqEnabled ? accent : '#94A3B8'}" stop-opacity="0.28" />
+                   <stop offset="100%" stop-color="${eqEnabled ? accent : '#94A3B8'}" stop-opacity="0.04" />
+                 </linearGradient>
+               </defs>
+               <line x1="0" y1="0" x2="700" y2="0" stroke="white" stroke-opacity="0.06" stroke-dasharray="3 4" />
+               <line x1="0" y1="24" x2="700" y2="24" stroke="white" stroke-opacity="0.06" stroke-dasharray="3 4" />
+               <line x1="0" y1="48" x2="700" y2="48" stroke="white" stroke-opacity="0.18" />
+               <line x1="0" y1="72" x2="700" y2="72" stroke="white" stroke-opacity="0.06" stroke-dasharray="3 4" />
+               <line x1="0" y1="96" x2="700" y2="96" stroke="white" stroke-opacity="0.06" stroke-dasharray="3 4" />
+               <path id="eq-curve-fill" d="${paths.fill}" fill="url(#eq-area-grad)" />
+               <path id="eq-curve-path" d="${paths.stroke}" fill="none" stroke="${eqEnabled ? accent : '#94A3B8'}" stroke-opacity="0.88" stroke-width="2" stroke-linecap="round" />
+             </svg>
+             ${EQ_BANDS_FREQ.map((freq, idx) => {
+               const g = gains[idx];
+               const pctFromTop = 50 - (g / 12) * 42;
+               const fillTop = Math.min(50, pctFromTop);
+               const fillHeight = Math.abs(pctFromTop - 50);
+               const isChanged = Math.abs(g) > 0.05;
+               const labelVal = !isChanged ? '0.0' : (g > 0 ? `+${g.toFixed(1)}` : g.toFixed(1));
+               const activeCol = eqEnabled ? accent : '#94A3B8';
+               const ledBg = (eqEnabled && isChanged) ? accent : 'rgba(255, 255, 255, 0.75)';
+               const ledGlow = (eqEnabled && isChanged) ? `box-shadow: 0 0 6px ${accent};` : '';
+               const fillGlow = eqEnabled ? `box-shadow: 0 0 6px ${accent}88;` : '';
+               const valStyle = (isChanged && eqEnabled && sound) ? `style="color: ${accent};"` : '';
+               return `
+                 <div class="eq-fader-col" data-eq-band="${idx}" title="${freq} Hz (Nháy đúp đưa về 0 dB)">
+                   <div class="eq-val-label" id="eq-val-${idx}" ${valStyle}>${labelVal}</div>
+                   <div class="eq-fader-hit" data-eq-band="${idx}">
+                     <div class="eq-fader-ticks">
+                       <div class="eq-tick-row"><span></span><span></span></div>
+                       <div class="eq-tick-row"><span></span><span></span></div>
+                       <div class="eq-tick-row center"><span></span><span></span></div>
+                       <div class="eq-tick-row"><span></span><span></span></div>
+                       <div class="eq-tick-row"><span></span><span></span></div>
+                     </div>
+                     <div class="eq-fader-track">
+                       <div class="eq-fader-fill" id="eq-fill-${idx}" style="top: ${fillTop}%; height: ${fillHeight}%; background: ${activeCol}; ${fillGlow}"></div>
+                       <div class="eq-fader-cap" id="eq-thumb-${idx}" style="top: ${pctFromTop}%;">
+                         <span class="eq-cap-groove"></span>
+                         <span class="eq-cap-led" id="eq-led-${idx}" style="background: ${ledBg}; ${ledGlow}"></span>
+                         <span class="eq-cap-groove"></span>
+                       </div>
+                     </div>
                    </div>
-                 </div>
-                 <div class="eq-freq-label">${EQ_BANDS_LABELS[idx]}</div>
-               </div>`;
-           }).join('')}
+                   <div class="eq-freq-label">${EQ_BANDS_LABELS[idx]}Hz</div>
+                 </div>`;
+             }).join('')}
+           </div>
          </div>
        </div>`
     : '';
@@ -1451,7 +1484,7 @@ function renderTrackEQPanel() {
 
     const applyPointerY = (clientY) => {
       const rect = hit.getBoundingClientRect();
-      const pad = 6;
+      const pad = 8;
       const usable = Math.max(12, rect.height - pad * 2);
       const rel = Math.max(0, Math.min(1, (clientY - rect.top - pad) / usable));
       const rawDb = (0.5 - rel) * 24;
@@ -1463,15 +1496,17 @@ function renderTrackEQPanel() {
         if (s.eqEnabled === false) s.eqEnabled = true;
       });
 
-      const pctFromTop = 50 - (snapped / 12) * 44;
+      const pctFromTop = 50 - (snapped / 12) * 42;
       const fillTop = Math.min(50, pctFromTop);
       const fillHeight = Math.abs(pctFromTop - 50);
+      const isChanged = Math.abs(snapped) > 0.05;
       const valEl = document.getElementById(`eq-val-${bandIdx}`);
       const fillEl = document.getElementById(`eq-fill-${bandIdx}`);
       const thumbEl = document.getElementById(`eq-thumb-${bandIdx}`);
+      const ledEl = document.getElementById(`eq-led-${bandIdx}`);
       if (valEl) {
-        valEl.textContent = Math.abs(snapped) < 0.05 ? '0' : (snapped > 0 ? `+${snapped.toFixed(1)}` : snapped.toFixed(1));
-        valEl.style.color = Math.abs(snapped) > 0.05 ? accent : '';
+        valEl.textContent = !isChanged ? '0.0' : (snapped > 0 ? `+${snapped.toFixed(1)}` : snapped.toFixed(1));
+        valEl.style.color = isChanged ? accent : '';
       }
       if (fillEl) {
         fillEl.style.top = `${fillTop}%`;
@@ -1480,10 +1515,15 @@ function renderTrackEQPanel() {
       if (thumbEl) {
         thumbEl.style.top = `${pctFromTop}%`;
       }
-      const curveEl = document.getElementById('eq-curve-path');
-      if (curveEl) {
-        curveEl.setAttribute('d', buildEQCurveSvgPath(sound.eqGains));
+      if (ledEl) {
+        ledEl.style.background = isChanged ? accent : 'rgba(255, 255, 255, 0.75)';
+        ledEl.style.boxShadow = isChanged ? `0 0 6px ${accent}` : 'none';
       }
+      const nextPaths = buildEQCurveSvgPaths(sound.eqGains);
+      const curveEl = document.getElementById('eq-curve-path');
+      const fillCurveEl = document.getElementById('eq-curve-fill');
+      if (curveEl) curveEl.setAttribute('d', nextPaths.stroke);
+      if (fillCurveEl) fillCurveEl.setAttribute('d', nextPaths.fill);
     };
 
     hit.addEventListener('pointerdown', (e) => {
@@ -4062,7 +4102,7 @@ function escapeHtml(str) {
 // GITHUB AUTO-UPDATER & XIAO SYSTEM UTILITY MODALS (WINDOWS + CROSS-PLATFORM)
 // =========================================================================
 
-const APP_VERSION = '2.2.3';
+const APP_VERSION = '2.2.4';
 const GITHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/sansanxm/xas/main/version.json';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/sansanxm/xas/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/sansanxm/xas/releases';
