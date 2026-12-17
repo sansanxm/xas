@@ -1,10 +1,10 @@
 {
-  "version": "2.2.6",
+  "version": "2.2.7",
   "release_date": "2026-12-17",
   "notes": "Sửa lỗi safeBind khiến toàn bộ nút chức năng, phím tắt và lấy mã máy HWID trên Windows không hoạt động",
-  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.6/XiaoAudioStage_Mac.zip",
-  "mac_sha256": "b10cb8594b0c92b6dd99a9f62c323d6d6c356d326db527529fa6c88794e30d94",
-  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.6/Xiao Audio Stage_2.2.6_x64-setup.exe",
-  "win_sha256": "8c65a4a226ef695d55762886980765a3f683ffcea9b07c48758db3e6155917d2",
-  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.2.6"
+  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.7/XiaoAudioStage_Mac.zip",
+  "mac_sha256": "5cf89f55b343bf9780d1b64ae9e0a6ab25af6dd722ebe4f19761eb67179a7599",
+  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.7/Xiao Audio Stage_2.2.7_x64-setup.exe",
+  "win_sha256": "561d9c5213c7daf84da245bf1652f73c4d59d352dc5eca37ad30a651f985dd98",
+  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.2.7"
 }
