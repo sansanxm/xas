@@ -1,10 +1,10 @@
 {
-  "version": "2.2.1",
+  "version": "2.2.2",
   "release_date": "2026-12-17",
-  "notes": "Sửa lỗi phím tắt lúc mới mở app bị đổi tên Set & tối ưu cuộn mượt List View",
-  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.1/XiaoAudioStage_Mac.zip",
-  "mac_sha256": "c13018e2f65d440cf499f3c57630c7875787f776893dc12b5cbbf505f934e61c",
-  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.1/Xiao Audio Stage_2.2.1_x64-setup.exe",
-  "win_sha256": "f5183eedcd9393b7bb3832d0ca0170598e9a3eb928aab4513e16245a98494b8d",
-  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.2.1"
+  "notes": "Phiên bản 2.2.2 — Cải tiến hiệu năng và trải nghiệm sân khấu.",
+  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.2/XiaoAudioStage_Mac.zip",
+  "mac_sha256": "843f9c00c87738513b8a10868661094ed5a002306f871953898c32d8ded342f2",
+  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.2/Xiao Audio Stage_2.2.2_x64-setup.exe",
+  "win_sha256": "d9ebc29dfe2478e7a270f84c0f00bfecbf2ce95b97e597fe70abe6b36acd8262",
+  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.2.2"
 }
