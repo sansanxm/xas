@@ -1370,11 +1370,11 @@ function renderTrackEQPanel() {
                    <stop offset="100%" stop-color="${eqEnabled ? accent : '#94A3B8'}" stop-opacity="0.04" />
                  </linearGradient>
                </defs>
-               <line x1="0" y1="0" x2="700" y2="0" stroke="white" stroke-opacity="0.06" stroke-dasharray="3 4" />
-               <line x1="0" y1="24" x2="700" y2="24" stroke="white" stroke-opacity="0.06" stroke-dasharray="3 4" />
-               <line x1="0" y1="48" x2="700" y2="48" stroke="white" stroke-opacity="0.18" />
-               <line x1="0" y1="72" x2="700" y2="72" stroke="white" stroke-opacity="0.06" stroke-dasharray="3 4" />
-               <line x1="0" y1="96" x2="700" y2="96" stroke="white" stroke-opacity="0.06" stroke-dasharray="3 4" />
+               <line class="eq-grid-line" x1="0" y1="0" x2="700" y2="0" stroke-dasharray="3 4" />
+               <line class="eq-grid-line" x1="0" y1="24" x2="700" y2="24" stroke-dasharray="3 4" />
+               <line class="eq-grid-line center" x1="0" y1="48" x2="700" y2="48" />
+               <line class="eq-grid-line" x1="0" y1="72" x2="700" y2="72" stroke-dasharray="3 4" />
+               <line class="eq-grid-line" x1="0" y1="96" x2="700" y2="96" stroke-dasharray="3 4" />
                <path id="eq-curve-fill" d="${paths.fill}" fill="url(#eq-area-grad)" />
                <path id="eq-curve-path" d="${paths.stroke}" fill="none" stroke="${eqEnabled ? accent : '#94A3B8'}" stroke-opacity="0.88" stroke-width="2" stroke-linecap="round" />
              </svg>
@@ -1386,9 +1386,8 @@ function renderTrackEQPanel() {
                const isChanged = Math.abs(g) > 0.05;
                const labelVal = !isChanged ? '0.0' : (g > 0 ? `+${g.toFixed(1)}` : g.toFixed(1));
                const activeCol = eqEnabled ? accent : '#94A3B8';
-               const ledBg = (eqEnabled && isChanged) ? accent : 'rgba(255, 255, 255, 0.75)';
-               const ledGlow = (eqEnabled && isChanged) ? `box-shadow: 0 0 6px ${accent};` : '';
-               const fillGlow = eqEnabled ? `box-shadow: 0 0 6px ${accent}88;` : '';
+               const ledStyle = (eqEnabled && isChanged) ? `background: ${accent}; box-shadow: 0 0 6px ${accent};` : '';
+               const fillGlow = eqEnabled ? `box-shadow: 0 0 6px ${accent}66;` : '';
                const valStyle = (isChanged && eqEnabled && sound) ? `style="color: ${accent};"` : '';
                return `
                  <div class="eq-fader-col" data-eq-band="${idx}" title="${freq} Hz (Nháy đúp đưa về 0 dB)">
@@ -1405,7 +1404,7 @@ function renderTrackEQPanel() {
                        <div class="eq-fader-fill" id="eq-fill-${idx}" style="top: ${fillTop}%; height: ${fillHeight}%; background: ${activeCol}; ${fillGlow}"></div>
                        <div class="eq-fader-cap" id="eq-thumb-${idx}" style="top: ${pctFromTop}%;">
                          <span class="eq-cap-groove"></span>
-                         <span class="eq-cap-led" id="eq-led-${idx}" style="background: ${ledBg}; ${ledGlow}"></span>
+                         <span class="eq-cap-led" id="eq-led-${idx}" style="${ledStyle}"></span>
                          <span class="eq-cap-groove"></span>
                        </div>
                      </div>
@@ -1516,8 +1515,8 @@ function renderTrackEQPanel() {
         thumbEl.style.top = `${pctFromTop}%`;
       }
       if (ledEl) {
-        ledEl.style.background = isChanged ? accent : 'rgba(255, 255, 255, 0.75)';
-        ledEl.style.boxShadow = isChanged ? `0 0 6px ${accent}` : 'none';
+        ledEl.style.background = isChanged ? accent : '';
+        ledEl.style.boxShadow = isChanged ? `0 0 6px ${accent}` : '';
       }
       const nextPaths = buildEQCurveSvgPaths(sound.eqGains);
       const curveEl = document.getElementById('eq-curve-path');
@@ -4102,7 +4101,7 @@ function escapeHtml(str) {
 // GITHUB AUTO-UPDATER & XIAO SYSTEM UTILITY MODALS (WINDOWS + CROSS-PLATFORM)
 // =========================================================================
 
-const APP_VERSION = '2.2.4';
+const APP_VERSION = '2.2.5';
 const GITHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/sansanxm/xas/main/version.json';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/sansanxm/xas/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/sansanxm/xas/releases';

@@ -3,6 +3,11 @@ import SwiftUI
 struct TrackEQPanelView: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var audio: AudioEngineManager
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var isDark: Bool {
+        colorScheme == .dark
+    }
 
     private var targetCue: SoundCue? {
         store.selectedSound ?? store.activePlayingSound
@@ -168,16 +173,20 @@ struct TrackEQPanelView: View {
         let eqEnabled = cue?.eqEnabled ?? true
         let accent = cue?.swiftUIColor ?? store.settings.accent.color
 
+        let chassisColors: [Color] = isDark
+            ? [Color(hex: "#21252F"), Color(hex: "#161922"), Color(hex: "#12151C")]
+            : [Color(hex: "#F6F8FB"), Color(hex: "#ECEFF5"), Color(hex: "#E2E7F0")]
+
+        let borderGradient: [Color] = isDark
+            ? [Color.white.opacity(0.14), Color.black.opacity(0.45)]
+            : [Color.white.opacity(0.95), Color.black.opacity(0.12)]
+
         return ZStack {
-            // Anodized dark brushed studio console chassis
+            // Adaptive Brushed Aluminum (Light) / Anodized Charcoal (Dark) Studio Chassis
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [
-                            Color(hex: "#21252F"),
-                            Color(hex: "#161922"),
-                            Color(hex: "#12151C")
-                        ],
+                        colors: chassisColors,
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -186,17 +195,14 @@ struct TrackEQPanelView: View {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(
                             LinearGradient(
-                                colors: [
-                                    Color.white.opacity(0.14),
-                                    Color.black.opacity(0.45)
-                                ],
+                                colors: borderGradient,
                                 startPoint: .top,
                                 endPoint: .bottom
                             ),
                             lineWidth: 1
                         )
                 )
-                .shadow(color: .black.opacity(0.16), radius: 5, y: 2)
+                .shadow(color: Color.black.opacity(isDark ? 0.18 : 0.07), radius: 5, y: 2)
 
             HStack(spacing: 10) {
                 // Calibrated Studio dB Scale
@@ -206,14 +212,14 @@ struct TrackEQPanelView: View {
                     Text("+6")
                     Spacer()
                     Text("0 dB")
-                        .foregroundStyle(Color.white.opacity(0.65))
+                        .foregroundStyle(isDark ? Color.white.opacity(0.70) : Color(hex: "#334155"))
                     Spacer()
                     Text("-6")
                     Spacer()
                     Text("-12")
                 }
                 .font(.system(size: 9, weight: .bold, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(0.38))
+                .foregroundStyle(isDark ? Color.white.opacity(0.40) : Color(hex: "#64748B"))
                 .frame(width: 26)
                 .padding(.top, 28)
                 .padding(.bottom, 26)
@@ -223,7 +229,8 @@ struct TrackEQPanelView: View {
                     EQHardwareGridAndCurve(
                         gains: gains,
                         accentColor: accent,
-                        isActive: cue != nil && eqEnabled
+                        isActive: cue != nil && eqEnabled,
+                        isDark: isDark
                     )
                     .padding(.top, 28)
                     .padding(.bottom, 26)
@@ -238,6 +245,7 @@ struct TrackEQPanelView: View {
                                 accentColor: accent,
                                 isDisabled: cue == nil,
                                 isBypassed: !eqEnabled,
+                                isDark: isDark,
                                 onChange: { newVal in
                                     guard let cue else { return }
                                     store.updateEQ(for: cue.id) {
@@ -264,7 +272,7 @@ struct TrackEQPanelView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .opacity(cue == nil ? 0.50 : (eqEnabled ? 1.0 : 0.62))
+            .opacity(cue == nil ? 0.52 : (eqEnabled ? 1.0 : 0.62))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -276,6 +284,7 @@ private struct EQHardwareGridAndCurve: View {
     let gains: [Double]
     let accentColor: Color
     let isActive: Bool
+    let isDark: Bool
 
     var body: some View {
         GeometryReader { geo in
@@ -284,15 +293,16 @@ private struct EQHardwareGridAndCurve: View {
             let midY = h / 2
 
             ZStack {
-                // Studio calibrated horizontal grid lines (+12, +6, 0, -6, -12)
                 ForEach([0.0, 0.25, 0.5, 0.75, 1.0], id: \.self) { frac in
                     let y = h * CGFloat(frac)
+                    let centerColor = isDark ? Color.white.opacity(0.18) : Color(hex: "#64748B").opacity(0.32)
+                    let subColor = isDark ? Color.white.opacity(0.06) : Color(hex: "#64748B").opacity(0.13)
                     Path { p in
                         p.move(to: CGPoint(x: 0, y: y))
                         p.addLine(to: CGPoint(x: w, y: y))
                     }
                     .stroke(
-                        frac == 0.5 ? Color.white.opacity(0.18) : Color.white.opacity(0.06),
+                        frac == 0.5 ? centerColor : subColor,
                         style: frac == 0.5 ? StrokeStyle(lineWidth: 1) : StrokeStyle(lineWidth: 0.75, dash: [3, 4])
                     )
                 }
@@ -305,7 +315,6 @@ private struct EQHardwareGridAndCurve: View {
                         return CGPoint(x: x, y: y)
                     }
 
-                    // Translucent glowing fill between 0 dB centerline and curve
                     Path { p in
                         guard let first = points.first, let last = points.last else { return }
                         p.move(to: CGPoint(x: first.x, y: midY))
@@ -326,15 +335,14 @@ private struct EQHardwareGridAndCurve: View {
                     .fill(
                         LinearGradient(
                             colors: [
-                                (isActive ? accentColor : Color.gray).opacity(0.28),
-                                (isActive ? accentColor : Color.gray).opacity(0.05)
+                                (isActive ? accentColor : Color.gray).opacity(isDark ? 0.28 : 0.22),
+                                (isActive ? accentColor : Color.gray).opacity(0.04)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     )
 
-                    // Crisp glowing EQ spline stroke
                     Path { p in
                         guard let first = points.first else { return }
                         p.move(to: first)
@@ -350,10 +358,10 @@ private struct EQHardwareGridAndCurve: View {
                         }
                     }
                     .stroke(
-                        (isActive ? accentColor : Color.gray).opacity(0.85),
+                        (isActive ? accentColor : Color.gray).opacity(isDark ? 0.85 : 0.88),
                         style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
                     )
-                    .shadow(color: (isActive ? accentColor : .clear).opacity(0.55), radius: 4)
+                    .shadow(color: (isActive ? accentColor : .clear).opacity(isDark ? 0.55 : 0.25), radius: 3)
                 }
             }
         }
@@ -368,6 +376,7 @@ private struct EQHardwareFaderChannel: View {
     let accentColor: Color
     let isDisabled: Bool
     let isBypassed: Bool
+    let isDark: Bool
     let onChange: (Double) -> Void
     let onResetBand: () -> Void
 
@@ -377,20 +386,27 @@ private struct EQHardwareFaderChannel: View {
     var body: some View {
         let isChanged = abs(gain) > 0.05
         let ledColor = isBypassed ? Color.gray : accentColor
+        let inactiveReadout = isDark ? Color.white.opacity(0.58) : Color(hex: "#475569")
+        let lcdBg = isDark ? Color(hex: "#0C0E13") : Color.white.opacity(0.88)
+        let lcdBorder = isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.09)
+        let slotColors = isDark
+            ? [Color(hex: "#06070A"), Color(hex: "#0D1016")]
+            : [Color(hex: "#BCC5D3"), Color(hex: "#D3DAE6")]
+        let slotBorder = isDark ? Color.white.opacity(0.08) : Color.white.opacity(0.75)
 
         VStack(spacing: 5) {
-            // Digital LED gain readout window
+            // Digital gain readout window
             Text(formattedGain)
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
-                .foregroundStyle(isChanged && !isBypassed && !isDisabled ? accentColor : Color.white.opacity(0.55))
+                .foregroundStyle(isChanged && !isBypassed && !isDisabled ? accentColor : inactiveReadout)
                 .frame(minWidth: 38, maxWidth: 44)
                 .frame(height: 17)
                 .background(
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(Color(hex: "#0C0E13"))
+                        .fill(lcdBg)
                         .overlay(
                             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.7)
+                                .strokeBorder(lcdBorder, lineWidth: 0.7)
                         )
                 )
 
@@ -402,22 +418,24 @@ private struct EQHardwareFaderChannel: View {
                 let usable = max(12, h - pad * 2)
                 let midY = h / 2
                 let clamped = max(EQBands.minGain, min(EQBands.maxGain, gain))
-                let norm = clamped / EQBands.maxGain // -1...1
+                let norm = clamped / EQBands.maxGain
                 let thumbY = midY - CGFloat(norm) * (usable / 2)
                 let fillTop = min(midY, thumbY)
                 let fillHeight = abs(thumbY - midY)
 
                 ZStack {
-                    // Etched console ruler ticks flanking the slot
                     ForEach([0.0, 0.25, 0.5, 0.75, 1.0], id: \.self) { frac in
                         let tickY = pad + usable * CGFloat(frac)
                         let isCenter = frac == 0.5
+                        let tickColor = isDark
+                            ? Color.white.opacity(isCenter ? 0.34 : 0.14)
+                            : Color(hex: "#475569").opacity(isCenter ? 0.45 : 0.22)
                         HStack(spacing: isCenter ? 14 : 16) {
                             Rectangle()
-                                .fill(Color.white.opacity(isCenter ? 0.34 : 0.14))
+                                .fill(tickColor)
                                 .frame(width: isCenter ? 7 : 4, height: isCenter ? 1.2 : 0.8)
                             Rectangle()
-                                .fill(Color.white.opacity(isCenter ? 0.34 : 0.14))
+                                .fill(tickColor)
                                 .frame(width: isCenter ? 7 : 4, height: isCenter ? 1.2 : 0.8)
                         }
                         .position(x: geo.size.width / 2, y: tickY)
@@ -427,7 +445,7 @@ private struct EQHardwareFaderChannel: View {
                     RoundedRectangle(cornerRadius: 3, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [Color(hex: "#06070A"), Color(hex: "#0D1016")],
+                                colors: slotColors,
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
@@ -435,7 +453,7 @@ private struct EQHardwareFaderChannel: View {
                         .frame(width: 6, height: h - 4)
                         .overlay(
                             RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.7)
+                                .strokeBorder(slotBorder, lineWidth: 0.7)
                         )
 
                     // Bi-directional glowing LED bar from 0 dB center
@@ -443,20 +461,21 @@ private struct EQHardwareFaderChannel: View {
                         RoundedRectangle(cornerRadius: 2, style: .continuous)
                             .fill(
                                 LinearGradient(
-                                    colors: [ledColor.opacity(0.95), ledColor.opacity(0.60)],
+                                    colors: [ledColor.opacity(0.95), ledColor.opacity(0.65)],
                                     startPoint: gain >= 0 ? .top : .bottom,
                                     endPoint: gain >= 0 ? .bottom : .top
                                 )
                             )
                             .frame(width: 4, height: fillHeight)
-                            .shadow(color: isBypassed ? .clear : ledColor.opacity(0.65), radius: 4)
+                            .shadow(color: isBypassed ? .clear : ledColor.opacity(isDark ? 0.65 : 0.35), radius: 3.5)
                             .position(x: geo.size.width / 2, y: fillTop + fillHeight / 2)
                     }
 
                     // Realistic 3D Machined Studio Fader Cap
                     HardwareFaderCap(
                         accentColor: ledColor,
-                        isActive: !isDisabled && !isBypassed && (isChanged || isDragging || isHovered)
+                        isActive: !isDisabled && !isBypassed && (isChanged || isDragging || isHovered),
+                        isDark: isDark
                     )
                     .scaleEffect(isDragging ? 1.06 : (isHovered ? 1.03 : 1.0))
                     .position(x: geo.size.width / 2, y: thumbY)
@@ -488,10 +507,9 @@ private struct EQHardwareFaderChannel: View {
             }
             .frame(maxWidth: .infinity)
 
-            // Frequency Label
             Text(freqLabel + "Hz")
                 .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.white.opacity(0.65))
+                .foregroundStyle(isDark ? Color.white.opacity(0.65) : Color(hex: "#475569"))
                 .frame(height: 14)
         }
         .help("\(freqHz) Hz (Nháy đúp để đưa về 0 dB)")
@@ -506,56 +524,58 @@ private struct EQHardwareFaderChannel: View {
 private struct HardwareFaderCap: View {
     let accentColor: Color
     let isActive: Bool
+    let isDark: Bool
 
     var body: some View {
-        ZStack {
-            // Outer machined anodized fader body with 3D vertical bevel
+        let capStops: [Gradient.Stop] = isDark
+            ? [
+                .init(color: Color(hex: "#586070"), location: 0.0),
+                .init(color: Color(hex: "#393F4B"), location: 0.18),
+                .init(color: Color(hex: "#282D36"), location: 0.50),
+                .init(color: Color(hex: "#313742"), location: 0.84),
+                .init(color: Color(hex: "#191C22"), location: 1.0)
+            ]
+            : [
+                .init(color: Color(hex: "#FFFFFF"), location: 0.0),
+                .init(color: Color(hex: "#F1F4F9"), location: 0.22),
+                .init(color: Color(hex: "#E1E6EF"), location: 0.50),
+                .init(color: Color(hex: "#EAEFF7"), location: 0.82),
+                .init(color: Color(hex: "#C5CEDC"), location: 1.0)
+            ]
+
+        let borderColors: [Color] = isDark
+            ? [Color.white.opacity(0.32), Color.black.opacity(0.55)]
+            : [Color.white, Color.black.opacity(0.22)]
+
+        let grooveColor = isDark ? Color.black.opacity(0.45) : Color.black.opacity(0.14)
+        let idleIndicator = isDark ? Color.white.opacity(0.75) : Color(hex: "#64748B")
+
+        return ZStack {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color(hex: "#586070"), location: 0.0),
-                            .init(color: Color(hex: "#393F4B"), location: 0.18),
-                            .init(color: Color(hex: "#282D36"), location: 0.50),
-                            .init(color: Color(hex: "#313742"), location: 0.84),
-                            .init(color: Color(hex: "#191C22"), location: 1.0)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+                .fill(LinearGradient(stops: capStops, startPoint: .top, endPoint: .bottom))
                 .overlay(
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(0.32),
-                                    Color.black.opacity(0.55)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
+                            LinearGradient(colors: borderColors, startPoint: .top, endPoint: .bottom),
                             lineWidth: 0.8
                         )
                 )
 
-            // Tactile grip grooves above & below center LED line
             VStack(spacing: 5) {
                 Rectangle()
-                    .fill(Color.black.opacity(0.45))
+                    .fill(grooveColor)
                     .frame(width: 18, height: 0.8)
                 Rectangle()
-                    .fill(Color.black.opacity(0.45))
+                    .fill(grooveColor)
                     .frame(width: 18, height: 0.8)
             }
 
-            // Center glowing LED indicator strip on the cap waist
             Capsule()
-                .fill(isActive ? accentColor : Color.white.opacity(0.75))
+                .fill(isActive ? accentColor : idleIndicator)
                 .frame(width: 20, height: 2.2)
-                .shadow(color: isActive ? accentColor.opacity(0.85) : .clear, radius: 3)
+                .shadow(color: isActive ? accentColor.opacity(isDark ? 0.85 : 0.45) : .clear, radius: 2.5)
         }
         .frame(width: 28, height: 15)
-        .shadow(color: .black.opacity(0.62), radius: 2.5, y: 1.5)
+        .shadow(color: Color.black.opacity(isDark ? 0.62 : 0.24), radius: 2.5, y: 1.5)
     }
 }
