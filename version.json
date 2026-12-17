@@ -1,7 +1,7 @@
 {
   "version": "2.2.1",
   "release_date": "2026-12-17",
-  "notes": "Phiên bản 2.2.1 — Cải tiến hiệu năng và trải nghiệm sân khấu.",
+  "notes": "Sửa lỗi phím tắt lúc mới mở app bị đổi tên Set & tối ưu cuộn mượt List View",
   "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.1/XiaoAudioStage_Mac.zip",
   "mac_sha256": "c13018e2f65d440cf499f3c57630c7875787f776893dc12b5cbbf505f934e61c",
   "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.1/Xiao Audio Stage_2.2.1_x64-setup.exe",

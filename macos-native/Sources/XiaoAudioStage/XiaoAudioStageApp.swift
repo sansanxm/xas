@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     weak var mainWindow: NSWindow?
     weak var store: AppStore?
     private var pendingURLs: [URL] = []
+    private var hasClearedInitialFocus = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
@@ -18,6 +19,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             mainWindow = window
             window.isReleasedWhenClosed = false
             window.delegate = self
+            window.initialFirstResponder = nil
+            if !hasClearedInitialFocus {
+                hasClearedInitialFocus = true
+                for delay in [0.0, 0.08, 0.25] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak window] in
+                        guard let win = window, win.sheetParent == nil else { return }
+                        if win.firstResponder is NSTextView || win.firstResponder is NSTextField {
+                            win.makeFirstResponder(nil)
+                        }
+                    }
+                }
+            }
         }
     }
 

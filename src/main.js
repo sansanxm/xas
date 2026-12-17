@@ -473,6 +473,11 @@ async function initApp() {
     console.error('startRenderLoop error:', e);
   }
 
+  // Ensure no text field steals initial launch focus so hotkeys fire immediately
+  if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
+
   // Silent background check for updates on GitHub (sansanxm/xas)
   setTimeout(() => {
     checkForUpdatesSilently().catch(() => {});
@@ -3725,7 +3730,7 @@ function escapeHtml(str) {
 // GITHUB AUTO-UPDATER & XIAO SYSTEM UTILITY MODALS (WINDOWS + CROSS-PLATFORM)
 // =========================================================================
 
-const APP_VERSION = '2.2.1';
+const APP_VERSION = '2.2.2';
 const GITHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/sansanxm/xas/main/version.json';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/sansanxm/xas/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/sansanxm/xas/releases';

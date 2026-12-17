@@ -116,9 +116,14 @@ struct InstantClickOverlay: NSViewRepresentable {
     }
 }
 
-// MARK: - Native Waveform Bars View
+// MARK: - Native Waveform Bars View (Static Cached + Isolated Playback Progress)
 
-struct WaveformBarsView: View {
+private let defaultWaveformPlaceholderPeaks: [Float] = [
+    0.2, 0.35, 0.5, 0.3, 0.65, 0.45, 0.8, 0.55, 0.4, 0.7, 0.5, 0.35, 0.6, 0.75, 0.4, 0.25,
+    0.5, 0.65, 0.35, 0.55, 0.7, 0.45, 0.3, 0.6, 0.4, 0.5, 0.3, 0.2
+]
+
+struct WaveformCanvas: View {
     let peaks: [Float]
     let color: Color
     let progress: Double
@@ -126,37 +131,270 @@ struct WaveformBarsView: View {
 
     var body: some View {
         Canvas { ctx, size in
-            let bars = peaks.isEmpty ? defaultPlaceholderPeaks : peaks
+            let bars = peaks.isEmpty ? defaultWaveformPlaceholderPeaks : peaks
             let count = bars.count
             guard count > 0, size.width > 4, size.height > 4 else { return }
 
             let gap = size.width / CGFloat(count)
             let barW = max(1.4, gap * 0.62)
+            let corner = CGSize(width: barW / 2, height: barW / 2)
             let midY = size.height / 2
 
-            for i in 0..<count {
-                let normX = Double(i) / Double(count)
-                let amp = CGFloat(max(0.08, min(1.0, bars[i])))
-                let barH = max(2.5, amp * size.height * 0.88)
-                let x = CGFloat(i) * gap + (gap - barW) / 2
-                let y = midY - barH / 2
-                let rect = CGRect(x: x, y: y, width: barW, height: barH)
-
-                let barColor: Color
-                if isPlaying {
-                    barColor = normX <= progress ? color : color.opacity(0.28)
-                } else {
-                    barColor = color.opacity(peaks.isEmpty ? 0.22 : 0.52)
+            if isPlaying {
+                var playedPath = Path()
+                var unplayedPath = Path()
+                for i in 0..<count {
+                    let normX = Double(i) / Double(count)
+                    let amp = CGFloat(max(0.08, min(1.0, bars[i])))
+                    let barH = max(2.5, amp * size.height * 0.88)
+                    let x = CGFloat(i) * gap + (gap - barW) / 2
+                    let y = midY - barH / 2
+                    let rect = CGRect(x: x, y: y, width: barW, height: barH)
+                    if normX <= progress {
+                        playedPath.addRoundedRect(in: rect, cornerSize: corner)
+                    } else {
+                        unplayedPath.addRoundedRect(in: rect, cornerSize: corner)
+                    }
                 }
+                ctx.fill(unplayedPath, with: .color(color.opacity(0.28)))
+                ctx.fill(playedPath, with: .color(color))
+            } else {
+                var basePath = Path()
+                for i in 0..<count {
+                    let amp = CGFloat(max(0.08, min(1.0, bars[i])))
+                    let barH = max(2.5, amp * size.height * 0.88)
+                    let x = CGFloat(i) * gap + (gap - barW) / 2
+                    let y = midY - barH / 2
+                    let rect = CGRect(x: x, y: y, width: barW, height: barH)
+                    basePath.addRoundedRect(in: rect, cornerSize: corner)
+                }
+                ctx.fill(basePath, with: .color(color.opacity(peaks.isEmpty ? 0.22 : 0.52)))
+            }
+        }
+    }
+}
 
-                ctx.fill(Path(roundedRect: rect, cornerRadius: barW / 2), with: .color(barColor))
+struct StaticWaveformBarsView: View, Equatable {
+    let peaks: [Float]
+    let color: Color
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.peaks == rhs.peaks && lhs.color == rhs.color
+    }
+
+    var body: some View {
+        WaveformCanvas(peaks: peaks, color: color, progress: 0, isPlaying: false)
+            .drawingGroup()
+    }
+}
+
+struct PlayingWaveformBarsView: View {
+    let peaks: [Float]
+    let color: Color
+    let cueId: UUID
+    @ObservedObject var progressModel: AudioProgressModel
+
+    var body: some View {
+        WaveformCanvas(
+            peaks: peaks,
+            color: color,
+            progress: progressModel.trackProgress[cueId] ?? 0,
+            isPlaying: true
+        )
+    }
+}
+
+struct PlayingCardProgressOverlay: View {
+    let cueId: UUID
+    let color: Color
+    @ObservedObject var progressModel: AudioProgressModel
+
+    var body: some View {
+        let p = max(0, min(1, progressModel.trackProgress[cueId] ?? 0))
+        GeometryReader { geo in
+            Rectangle()
+                .fill(color.opacity(0.18))
+                .frame(width: geo.size.width * CGFloat(p))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+struct NowPlayingScrubberCluster: View {
+    @ObservedObject var progressModel: AudioProgressModel
+    let accentColor: Color
+    let isEnabled: Bool
+    let onSeek: (Double) -> Void
+
+    @State private var isScrubbing: Bool = false
+    @State private var scrubValue: Double = 0
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(formatTime(isScrubbing ? scrubValue : progressModel.currentTime))
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 44, alignment: .trailing)
+
+            StageScrubberBar(
+                currentTime: progressModel.currentTime,
+                duration: progressModel.currentDuration,
+                accentColor: accentColor,
+                isEnabled: isEnabled,
+                isScrubbing: $isScrubbing,
+                scrubValue: $scrubValue,
+                onSeek: onSeek
+            )
+            .frame(height: 20)
+
+            Text(formatTime(progressModel.currentDuration))
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 44, alignment: .leading)
+        }
+    }
+}
+
+// MARK: - Keyboard & Focus Guard (Prevents Launch Auto-Focus into Set Name)
+
+@MainActor
+final class KeyboardAndFocusCoordinator: ObservableObject {
+    private var keyMonitor: Any?
+    private var mouseMonitor: Any?
+    var allowTextInputFocus: Bool = false
+    var isRenamingSidebar: Bool = false
+
+    func clearTextFocus(_ window: NSWindow? = NSApp.keyWindow) {
+        allowTextInputFocus = false
+        guard let win = window, win.canBecomeMain, win.sheetParent == nil else { return }
+        if win.firstResponder is NSTextView || win.firstResponder is NSTextField {
+            win.makeFirstResponder(nil)
+        }
+    }
+
+    func scheduleInitialFocusClear() {
+        for delay in [0.0, 0.08, 0.22, 0.50] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, !self.allowTextInputFocus, !self.isRenamingSidebar else { return }
+                self.clearTextFocus()
             }
         }
     }
 
-    private var defaultPlaceholderPeaks: [Float] {
-        [0.2, 0.35, 0.5, 0.3, 0.65, 0.45, 0.8, 0.55, 0.4, 0.7, 0.5, 0.35, 0.6, 0.75, 0.4, 0.25,
-         0.5, 0.65, 0.35, 0.55, 0.7, 0.45, 0.3, 0.6, 0.4, 0.5, 0.3, 0.2]
+    private static func isEditableTextControl(_ view: NSView) -> Bool {
+        var current: NSView? = view
+        for _ in 0..<8 {
+            guard let v = current else { break }
+            if let tf = v as? NSTextField, tf.isEditable { return true }
+            if let tv = v as? NSTextView, tv.isEditable { return true }
+            if v is NSSearchField { return true }
+            current = v.superview
+        }
+        return false
+    }
+
+    func install(store: AppStore) {
+        if mouseMonitor == nil {
+            mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                guard let self else { return event }
+                guard let win = event.window, win.canBecomeMain, win.sheetParent == nil else {
+                    return event
+                }
+                if let contentView = win.contentView {
+                    let pt = contentView.convert(event.locationInWindow, from: nil)
+                    if let hit = contentView.hitTest(pt), Self.isEditableTextControl(hit) {
+                        self.allowTextInputFocus = true
+                    } else {
+                        self.allowTextInputFocus = false
+                        if !self.isRenamingSidebar && (win.firstResponder is NSTextView || win.firstResponder is NSTextField) {
+                            win.makeFirstResponder(nil)
+                        }
+                    }
+                }
+                return event
+            }
+        }
+
+        if keyMonitor == nil {
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak store] event in
+                guard let self, let store else { return event }
+
+                if event.modifierFlags.contains(.command),
+                   event.charactersIgnoringModifiers?.lowercased() == "f" {
+                    self.allowTextInputFocus = true
+                    return event
+                }
+
+                if event.keyCode == 48 { // Tab
+                    self.allowTextInputFocus = true
+                    return event
+                }
+
+                let mods = event.modifierFlags.intersection([.command, .control, .option])
+                if !mods.isEmpty { return event }
+
+                let keyWin = event.window ?? NSApp.keyWindow
+                if let keyWin,
+                   !keyWin.canBecomeMain || keyWin.sheetParent != nil || keyWin.attachedSheet != nil {
+                    return event
+                }
+                if store.trimmerTargetCue != nil || store.showYouTubeSheet || store.activeSidebarModal != nil || store.showAudioDeviceSheet {
+                    return event
+                }
+
+                if let responder = keyWin?.firstResponder,
+                   responder is NSTextView || responder is NSTextField {
+                    if self.allowTextInputFocus || self.isRenamingSidebar {
+                        return event
+                    }
+                    // Drop any automatic focus AppKit assigned on launch/transition so hotkeys play audio immediately
+                    keyWin?.makeFirstResponder(nil)
+                }
+
+                switch event.keyCode {
+                case 49: // Space
+                    if !event.isARepeat {
+                        Task { @MainActor in store.audio.togglePauseAll() }
+                    }
+                    return nil
+                case 53: // Esc
+                    if !event.isARepeat {
+                        Task { @MainActor in store.audio.stopAll() }
+                    }
+                    return nil
+                case 51, 117: // Backspace / Forward Delete
+                    if !store.selectedSoundIds.isEmpty || store.selectedSoundId != nil {
+                        Task { @MainActor in store.deleteSelectedSounds() }
+                        return nil
+                    }
+                default:
+                    if let chars = event.charactersIgnoringModifiers, !chars.isEmpty {
+                        let upper = chars.uppercased()
+                        if upper == "F" && store.handleKeyPress("F") == false {
+                            if !event.isARepeat {
+                                Task { @MainActor in store.audio.fadeAll(duration: 2.0) }
+                            }
+                            return nil
+                        }
+                        if !event.isARepeat && store.handleKeyPress(upper) {
+                            return nil
+                        }
+                    }
+                }
+                return event
+            }
+        }
+    }
+
+    func uninstall() {
+        if let km = keyMonitor {
+            NSEvent.removeMonitor(km)
+            keyMonitor = nil
+        }
+        if let mm = mouseMonitor {
+            NSEvent.removeMonitor(mm)
+            mouseMonitor = nil
+        }
     }
 }
 
@@ -165,9 +403,7 @@ struct WaveformBarsView: View {
 struct ContentView: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var audio: AudioEngineManager
-    @State private var keyMonitor: Any? = nil
-    @State private var isScrubbing: Bool = false
-    @State private var scrubValue: Double = 0
+    @StateObject private var focusCoordinator = KeyboardAndFocusCoordinator()
     @State private var renamingSetId: UUID? = nil
     @State private var renameDraft: String = ""
     @FocusState private var renameFieldFocused: Bool
@@ -220,12 +456,34 @@ struct ContentView: View {
             }
         }
         .onAppear {
-            installKeyboardMonitor()
+            focusCoordinator.install(store: store)
+            focusCoordinator.scheduleInitialFocusClear()
         }
         .onDisappear {
-            if let monitor = keyMonitor {
-                NSEvent.removeMonitor(monitor)
-                keyMonitor = nil
+            focusCoordinator.uninstall()
+        }
+        .onChange(of: renamingSetId) { _, newVal in
+            let active = (newVal != nil)
+            focusCoordinator.isRenamingSidebar = active
+            focusCoordinator.allowTextInputFocus = active
+            if !active {
+                DispatchQueue.main.async {
+                    focusCoordinator.clearTextFocus()
+                }
+            }
+        }
+        .onChange(of: store.activeSetId) { _, _ in
+            if renamingSetId == nil {
+                DispatchQueue.main.async {
+                    focusCoordinator.clearTextFocus()
+                }
+            }
+        }
+        .onChange(of: store.selectedSoundId) { _, newVal in
+            if newVal == nil && renamingSetId == nil {
+                DispatchQueue.main.async {
+                    focusCoordinator.clearTextFocus()
+                }
             }
         }
     }
@@ -428,23 +686,19 @@ struct ContentView: View {
             nowPlayingBar
             Divider()
             ScrollView {
-                ZStack(alignment: .topLeading) {
-                    Color(nsColor: .windowBackgroundColor)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            NSApp.keyWindow?.makeFirstResponder(nil)
-                            store.clearSoundSelectionIfBackgroundTap()
-                        }
-
-                    VStack(alignment: .leading, spacing: 18) {
-                        ForEach(0..<4, id: \.self) { rowIdx in
-                            rowSection(rowIdx)
-                        }
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    ForEach(0..<4, id: \.self) { rowIdx in
+                        rowSection(rowIdx)
                     }
-                    .padding(18)
                 }
+                .padding(18)
             }
             .background(Color(nsColor: .windowBackgroundColor))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                focusCoordinator.clearTextFocus()
+                store.clearSoundSelectionIfBackgroundTap()
+            }
         }
     }
 
@@ -478,32 +732,16 @@ struct ContentView: View {
                 .frame(width: 170, alignment: .leading)
             }
 
-            HStack(spacing: 8) {
-                Text(formatTime(isScrubbing ? scrubValue : audio.currentTime))
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, alignment: .trailing)
-
-                StageScrubberBar(
-                    currentTime: audio.currentTime,
-                    duration: audio.currentDuration,
-                    accentColor: store.activePlayingSound?.swiftUIColor ?? store.settings.accent.color,
-                    isEnabled: store.activePlayingSound != nil,
-                    isScrubbing: $isScrubbing,
-                    scrubValue: $scrubValue,
-                    onSeek: { target in
-                        if let cue = store.activePlayingSound {
-                            audio.seekActiveTrack(to: target, cue: cue)
-                        }
+            NowPlayingScrubberCluster(
+                progressModel: audio.progressModel,
+                accentColor: store.activePlayingSound?.swiftUIColor ?? store.settings.accent.color,
+                isEnabled: store.activePlayingSound != nil,
+                onSeek: { target in
+                    if let cue = store.activePlayingSound {
+                        audio.seekActiveTrack(to: target, cue: cue)
                     }
-                )
-                .frame(height: 20)
-
-                Text(formatTime(audio.currentDuration))
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, alignment: .leading)
-            }
+                }
+            )
 
             HStack(spacing: 6) {
                 Button {
@@ -667,7 +905,7 @@ struct ContentView: View {
                             isBeingDragged: store.draggingCueId == cue.id,
                             yieldOffsetX: yieldInfo.offsetX,
                             insertIndicatorSide: yieldInfo.indicatorSide,
-                            progress: audio.trackProgress[cue.id] ?? 0,
+                            progressModel: audio.progressModel,
                             triggerMode: store.settings.triggerMode,
                             onSelect: { isCmd in store.selectSound(cue.id, toggle: isCmd) },
                             onTrigger: { store.triggerSound(cue) },
@@ -730,7 +968,7 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity)
             } else {
-                VStack(spacing: 6) {
+                LazyVStack(spacing: 6) {
                     ForEach(Array(cues.enumerated()), id: \.element.id) { colIdx, cue in
                         let cueLocked = !store.isSoundUnlocked(cue)
                         SoundListRow(
@@ -738,8 +976,9 @@ struct ContentView: View {
                             keyLabel: KeyboardRows.keyLabel(row: rowIdx, index: colIdx),
                             isSelected: store.selectedSoundIds.contains(cue.id),
                             isPlaying: audio.isPlaying(cue.id),
+                            isPaused: audio.pausedIds.contains(cue.id),
                             isLocked: cueLocked,
-                            progress: audio.trackProgress[cue.id] ?? 0,
+                            progressModel: audio.progressModel,
                             triggerMode: store.settings.triggerMode,
                             onSelect: { isCmd in store.selectSound(cue.id, toggle: isCmd) },
                             onTrigger: { store.triggerSound(cue) },
@@ -912,45 +1151,6 @@ struct ContentView: View {
         .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
     }
 
-    // MARK: - Keyboard Shortcut Monitor
-
-    private func installKeyboardMonitor() {
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            let mods = event.modifierFlags.intersection([.command, .control, .option])
-            if !mods.isEmpty { return event }
-
-            if let responder = NSApp.keyWindow?.firstResponder,
-               responder is NSTextView || responder is NSTextField {
-                return event
-            }
-
-            switch event.keyCode {
-            case 49: // Space
-                Task { @MainActor in store.audio.togglePauseAll() }
-                return nil
-            case 53: // Esc
-                Task { @MainActor in store.audio.stopAll() }
-                return nil
-            case 51, 117: // Backspace / Forward Delete
-                if !store.selectedSoundIds.isEmpty || store.selectedSoundId != nil {
-                    Task { @MainActor in store.deleteSelectedSounds() }
-                    return nil
-                }
-            default:
-                if let chars = event.charactersIgnoringModifiers, !chars.isEmpty {
-                    let upper = chars.uppercased()
-                    if upper == "F" && store.handleKeyPress("F") == false {
-                        Task { @MainActor in store.audio.fadeAll(duration: 2.0) }
-                        return nil
-                    }
-                    if store.handleKeyPress(upper) {
-                        return nil
-                    }
-                }
-            }
-            return event
-        }
-    }
 }
 
 // MARK: - Apple-Native Precision Scrubber Bar
@@ -1041,7 +1241,7 @@ struct SoundPadCard: View {
     var isBeingDragged: Bool = false
     var yieldOffsetX: CGFloat = 0
     var insertIndicatorSide: Int = 0 // -1 = left, +1 = right, 0 = none
-    let progress: Double
+    let progressModel: AudioProgressModel
     let triggerMode: TriggerMode
     let onSelect: (_ isCommandPressed: Bool) -> Void
     let onTrigger: () -> Void
@@ -1065,12 +1265,11 @@ struct SoundPadCard: View {
                 .fill(cue.swiftUIColor.opacity(isPlaying ? 0.22 : (isSelected ? 0.14 : (isHovered ? 0.10 : 0.05))))
 
             if isPlaying || isPaused {
-                GeometryReader { geo in
-                    Rectangle()
-                        .fill(cue.swiftUIColor.opacity(0.18))
-                        .frame(width: geo.size.width * CGFloat(progress))
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                PlayingCardProgressOverlay(
+                    cueId: cue.id,
+                    color: cue.swiftUIColor,
+                    progressModel: progressModel
+                )
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -1125,12 +1324,19 @@ struct SoundPadCard: View {
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                WaveformBarsView(
-                    peaks: cue.peaks,
-                    color: cue.swiftUIColor,
-                    progress: progress,
-                    isPlaying: isPlaying || isPaused
-                )
+                Group {
+                    if isPlaying || isPaused {
+                        PlayingWaveformBarsView(
+                            peaks: cue.peaks,
+                            color: cue.swiftUIColor,
+                            cueId: cue.id,
+                            progressModel: progressModel
+                        )
+                    } else {
+                        StaticWaveformBarsView(peaks: cue.peaks, color: cue.swiftUIColor)
+                            .equatable()
+                    }
+                }
                 .frame(height: 28)
 
                 HStack(spacing: 4) {
@@ -1226,8 +1432,9 @@ struct SoundListRow: View {
     let keyLabel: String?
     let isSelected: Bool
     let isPlaying: Bool
+    let isPaused: Bool
     let isLocked: Bool
-    let progress: Double
+    let progressModel: AudioProgressModel
     let triggerMode: TriggerMode
     let onSelect: (_ isCommandPressed: Bool) -> Void
     let onTrigger: () -> Void
@@ -1257,12 +1464,19 @@ struct SoundListRow: View {
                     .lineLimit(1)
                     .frame(minWidth: 120, alignment: .leading)
 
-                WaveformBarsView(
-                    peaks: cue.peaks,
-                    color: cue.swiftUIColor,
-                    progress: progress,
-                    isPlaying: isPlaying
-                )
+                Group {
+                    if isPlaying || isPaused {
+                        PlayingWaveformBarsView(
+                            peaks: cue.peaks,
+                            color: cue.swiftUIColor,
+                            cueId: cue.id,
+                            progressModel: progressModel
+                        )
+                    } else {
+                        StaticWaveformBarsView(peaks: cue.peaks, color: cue.swiftUIColor)
+                            .equatable()
+                    }
+                }
                 .frame(maxWidth: 180)
                 .frame(height: 22)
 
@@ -1320,6 +1534,7 @@ struct SoundListRow: View {
             )
             .padding(.trailing, 34) // Leave play button clickable directly
         }
+        .frame(height: 46)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(isSelected ? cue.swiftUIColor.opacity(0.14) : Color.primary.opacity(0.03))

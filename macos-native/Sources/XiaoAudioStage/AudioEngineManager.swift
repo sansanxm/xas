@@ -17,6 +17,13 @@ struct CachedCueAudio {
 }
 
 @MainActor
+final class AudioProgressModel: ObservableObject {
+    @Published var currentTime: Double = 0
+    @Published var currentDuration: Double = 0
+    @Published var trackProgress: [UUID: Double] = [:]
+}
+
+@MainActor
 final class AudioEngineManager: ObservableObject {
     private final class NodeSlot {
         let origNode = AVAudioPlayerNode()
@@ -61,9 +68,21 @@ final class AudioEngineManager: ObservableObject {
     @Published var playingIds: Set<UUID> = []
     @Published var pausedIds: Set<UUID> = []
     @Published var activeCueId: UUID? = nil
-    @Published var currentTime: Double = 0
-    @Published var currentDuration: Double = 0
-    @Published var trackProgress: [UUID: Double] = [:]
+
+    let progressModel = AudioProgressModel()
+
+    var currentTime: Double {
+        get { progressModel.currentTime }
+        set { progressModel.currentTime = newValue }
+    }
+    var currentDuration: Double {
+        get { progressModel.currentDuration }
+        set { progressModel.currentDuration = newValue }
+    }
+    var trackProgress: [UUID: Double] {
+        get { progressModel.trackProgress }
+        set { progressModel.trackProgress = newValue }
+    }
     @Published var masterVolume: Double = 1.0 {
         didSet {
             engine.mainMixerNode.outputVolume = Float(masterVolume)
@@ -1029,16 +1048,7 @@ final class AudioEngineManager: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self = self, !self.playingIds.isEmpty else { return }
                 for id in self.playingIds {
-                    guard let track = self.activeTracks[id] else { continue }
-                    if track.isPaused {
-                        let frozen = track.pausedElapsedSec
-                        self.trackProgress[id] = track.duration > 0 ? min(1, max(0, frozen / track.duration)) : 0
-                        if id == self.activeCueId {
-                            self.currentTime = frozen
-                            self.currentDuration = track.duration
-                        }
-                        continue
-                    }
+                    guard let track = self.activeTracks[id], !track.isPaused else { continue }
                     let t = self.currentElapsedTime(for: track)
                     self.trackProgress[id] = track.duration > 0 ? min(1, max(0, t / track.duration)) : 0
                     if id == self.activeCueId {
