@@ -1,7 +1,7 @@
 {
   "version": "2.2.6",
   "release_date": "2026-12-17",
-  "notes": "Khắc phục triệt để giật lag khi cuộn trong lúc đang phát nhạc trên macOS & Windows",
+  "notes": "Sửa lỗi safeBind khiến toàn bộ nút chức năng, phím tắt và lấy mã máy HWID trên Windows không hoạt động",
   "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.6/XiaoAudioStage_Mac.zip",
   "mac_sha256": "b10cb8594b0c92b6dd99a9f62c323d6d6c356d326db527529fa6c88794e30d94",
   "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.6/Xiao Audio Stage_2.2.6_x64-setup.exe",

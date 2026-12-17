@@ -188,6 +188,13 @@ function updateTrackEQState(soundId, mutator) {
   saveStateToStorage();
 }
 
+// Helper to bind DOM events safely at module scope
+function safeBind(id, event, handler) {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener(event, handler);
+  return el;
+}
+
 // Helper to invoke Tauri commands consistently
 async function invokeTauri(cmd, args) {
   if (window.__TAURI__?.core?.invoke) {
@@ -275,6 +282,9 @@ function hideModalOverlay(overlayEl) {
 function openLicenseModal() {
   updateLicenseModalUI();
   showModalOverlay(document.getElementById('license-modal-overlay'));
+  if (!licenseEval.hardwareId || licenseEval.hardwareId === 'XAS-...') {
+    refreshLicenseStatus().then(() => updateLicenseModalUI());
+  }
 }
 
 function updateLicenseSidebarUI() {
@@ -2596,12 +2606,6 @@ function startRenderLoop() {
 // =========================================================================
 
 function setupEventListeners() {
-  const safeBind = (id, event, handler) => {
-    const el = document.getElementById(id);
-    if (el) el.addEventListener(event, handler);
-    return el;
-  };
-
   // Theme Toggle (Dark / Light)
   // =========================================================================
   // APPLICATION MENUBAR INTERACTIONS
@@ -3867,11 +3871,7 @@ function setupEventListeners() {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'q') {
       e.preventDefault();
       try {
-        if (window.__TAURI__?.core?.invoke) {
-          await window.__TAURI__.core.invoke('exit_app');
-        } else {
-          window.close();
-        }
+        await invokeTauri('exit_app');
       } catch (err) {
         console.warn('Quit error:', err);
         window.close();
@@ -3892,9 +3892,9 @@ function setupEventListeners() {
     // 6. Escape -> Exit Fullscreen if in fullscreen, otherwise Stop All
     if (e.key === 'Escape') {
       let isFull = !!document.fullscreenElement;
-      if (!isFull && window.__TAURI__?.core?.invoke) {
+      if (!isFull) {
         try {
-          isFull = await window.__TAURI__.core.invoke('is_fullscreen');
+          isFull = !!(await invokeTauri('is_fullscreen'));
         } catch {
           isFull = false;
         }
@@ -3904,8 +3904,8 @@ function setupEventListeners() {
         try {
           if (document.fullscreenElement) {
             await document.exitFullscreen();
-          } else if (window.__TAURI__?.core?.invoke) {
-            await window.__TAURI__.core.invoke('set_fullscreen', { fullscreen: false });
+          } else {
+            await invokeTauri('set_fullscreen', { fullscreen: false });
           }
         } catch (err) {
           console.warn('Exit fullscreen error:', err);
@@ -4125,7 +4125,7 @@ function escapeHtml(str) {
 // GITHUB AUTO-UPDATER & XIAO SYSTEM UTILITY MODALS (WINDOWS + CROSS-PLATFORM)
 // =========================================================================
 
-const APP_VERSION = '2.2.6';
+const APP_VERSION = '2.2.7';
 const GITHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/sansanxm/xas/main/version.json';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/sansanxm/xas/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/sansanxm/xas/releases';
@@ -4320,8 +4320,8 @@ function setupSidebarUtilityModals() {
     if (sysTheme) sysTheme.value = state.theme || 'light';
     if (sysAccent) sysAccent.value = state.accentColor || 'purple';
     if (sysLang) sysLang.value = state.language || 'vi';
-    if (sysVocalDir) sysVocalDir.value = await getEffectiveVocalDir();
     showModalOverlay(sysOverlay);
+    if (sysVocalDir) sysVocalDir.value = await getEffectiveVocalDir();
   });
   safeBind('btn-close-sys-settings', 'click', () => hideModalOverlay(sysOverlay));
   safeBind('btn-done-sys-settings', 'click', () => hideModalOverlay(sysOverlay));
@@ -4613,4 +4613,8 @@ function openYouTubeModal(row = 0) {
   });
 })();
 
-window.addEventListener('DOMContentLoaded', initApp);
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', initApp);
+} else {
+  initApp();
+}
