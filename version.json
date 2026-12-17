@@ -1,10 +1,10 @@
 {
-  "version": "2.2.2",
+  "version": "2.2.5",
   "release_date": "2026-12-17",
-  "notes": "Đồng bộ giao diện Sáng/Tối (Light/Dark) cho bộ EQ 8-Band 3D trên macOS & Windows",
-  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.2/XiaoAudioStage_Mac.zip",
-  "mac_sha256": "843f9c00c87738513b8a10868661094ed5a002306f871953898c32d8ded342f2",
-  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.2/Xiao Audio Stage_2.2.2_x64-setup.exe",
-  "win_sha256": "d9ebc29dfe2478e7a270f84c0f00bfecbf2ce95b97e597fe70abe6b36acd8262",
-  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.2.2"
+  "notes": "Phiên bản 2.2.5 — Cải tiến hiệu năng và trải nghiệm sân khấu.",
+  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.5/XiaoAudioStage_Mac.zip",
+  "mac_sha256": "9bae735779e84056149c29811b0301bb49531c9c648de13eafad8b22e339243b",
+  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.5/Xiao Audio Stage_2.2.5_x64-setup.exe",
+  "win_sha256": "b35dc8a8819cb961dc041379dbff124615f24011afa2f3e4f3373a966301b44a",
+  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.2.5"
 }
