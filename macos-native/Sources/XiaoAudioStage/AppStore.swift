@@ -32,6 +32,8 @@ final class AppStore: ObservableObject {
     @Published var separatingIds: Set<UUID> = []
     @Published var toast: ToastMessage? = nil
     @Published var showAudioDeviceSheet: Bool = false
+    @Published var showYouTubeSheet: Bool = false
+    @Published var youtubeTargetRow: Int = 0
     @Published var trimmerTargetCue: SoundCue? = nil
     @Published var showInspector: Bool = true
     @Published var activeSidebarModal: SidebarUtilityModal? = nil
@@ -300,7 +302,89 @@ final class AppStore: ObservableObject {
         }
     }
 
-    func addAudioURLs(_ urls: [URL], toRow row: Int) {
+    func openYouTubeImport(toRow row: Int = 0) {
+        refreshLicense()
+        if !isLicensed && row > 0 {
+            showToast(
+                lang == .vi
+                    ? "Bản miễn phí chỉ dùng được Hàng 1 (tối đa 3 bài). Kích hoạt bản quyền để mở Hàng \(row + 1)!"
+                    : "Free version only unlocks Row 1 (max 3 tracks). Activate license to unlock Row \(row + 1)!",
+                style: .error
+            )
+            openLicenseModal()
+            return
+        }
+        let existingCount = soundsInRow(row).count
+        let limit = isLicensed ? 10 : LicenseManager.freeMaxRow1Tracks
+        if existingCount >= limit {
+            showToast(
+                isLicensed
+                    ? (lang == .vi ? "Hàng \(row + 1) đã đủ tối đa 10 bài." : "Row \(row + 1) is full (max 10 tracks).")
+                    : (lang == .vi ? "Bản miễn phí chỉ dùng tối đa 3 bài ở Hàng 1. Kích hoạt Pro để thêm không giới hạn!" : "Free version is limited to 3 tracks in Row 1. Activate Pro to unlock!"),
+                style: .error
+            )
+            if !isLicensed { openLicenseModal() }
+            return
+        }
+        youtubeTargetRow = row
+        showYouTubeSheet = true
+    }
+
+    func importYouTubeURLs(
+        _ rawText: String,
+        toRow row: Int,
+        onStatus: @escaping @Sendable (String) -> Void = { _ in }
+    ) async -> (added: Int, errors: [String]) {
+        guard let idx = activeSetIndex else {
+            return (0, [lang == .vi ? "Không tìm thấy chương trình hiện tại." : "No active set found."])
+        }
+        refreshLicense()
+        if !isLicensed && row > 0 {
+            openLicenseModal()
+            return (0, [lang == .vi ? "Hàng \(row + 1) đang bị khóa ở bản Miễn phí." : "Row \(row + 1) is locked in Free mode."])
+        }
+
+        let urls = YouTubeService.parseURLList(from: rawText)
+        guard !urls.isEmpty else {
+            return (0, [lang == .vi ? "Không tìm thấy link YouTube hợp lệ." : "No valid YouTube URL found."])
+        }
+
+        let currentInRow = sets[idx].sounds.filter { $0.row == row }.count
+        let limit = isLicensed ? 10 : LicenseManager.freeMaxRow1Tracks
+        let availableSlots = max(0, limit - currentInRow)
+        guard availableSlots > 0 else {
+            if !isLicensed { openLicenseModal() }
+            return (0, [lang == .vi ? "Hàng \(row + 1) đã đầy." : "Row \(row + 1) is full."])
+        }
+
+        let targetURLs = Array(urls.prefix(availableSlots))
+        var addedCount = 0
+        var errors: [String] = []
+
+        for (i, ytUrl) in targetURLs.enumerated() {
+            onStatus("[\(i + 1)/\(targetURLs.count)] " + (lang == .vi ? "Đang tải âm thanh từ YouTube..." : "Extracting YouTube audio..."))
+            do {
+                let dl = try await YouTubeService.shared.downloadAudioTrack(urlString: ytUrl, onStatus: onStatus)
+                let fileURL = URL(fileURLWithPath: dl.localFilePath)
+                addAudioURLs([fileURL], toRow: row, customNames: [dl.localFilePath: dl.title], youtubeUrls: [dl.localFilePath: dl.sourceURL])
+                addedCount += 1
+            } catch {
+                errors.append(error.localizedDescription)
+            }
+        }
+
+        if urls.count > targetURLs.count && !isLicensed {
+            openLicenseModal()
+        }
+        return (addedCount, errors)
+    }
+
+    func addAudioURLs(
+        _ urls: [URL],
+        toRow row: Int,
+        customNames: [String: String] = [:],
+        youtubeUrls: [String: String] = [:]
+    ) {
         guard let idx = activeSetIndex else { return }
         refreshLicense()
         if !isLicensed && row > 0 {
@@ -339,7 +423,8 @@ final class AppStore: ObservableObject {
         var addedCues: [SoundCue] = []
         for url in acceptedURLs {
             let path = url.path
-            let name = url.deletingPathExtension().lastPathComponent
+            let name = customNames[path] ?? url.deletingPathExtension().lastPathComponent
+            let ytSource = youtubeUrls[path]
             let duration = AudioEngineManager.probeDuration(filePath: path)
             let cue = SoundCue(
                 name: name,
@@ -351,7 +436,8 @@ final class AppStore: ObservableObject {
                 fadeOut: defaultFade,
                 volume: 1.0,
                 loop: false,
-                duration: duration
+                duration: duration,
+                youtubeUrl: ytSource
             )
             sets[idx].sounds.append(cue)
             addedCues.append(cue)

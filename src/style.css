@@ -1276,6 +1276,32 @@ input[type="range"] {
   background: rgba(0, 122, 255, 0.1);
 }
 
+.stage-row-yt-btn {
+  font-family: var(--font-system);
+  font-size: 12px;
+  font-weight: 600;
+  background: transparent;
+  border: none !important;
+  color: #EF4444;
+  padding: 3px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.stage-row-yt-btn:hover {
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.tile-yt-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.16);
+  color: #EF4444;
+}
+
 /* Track holding the sound tiles: macOS Native Single-Line Stretching */
 .stage-row-track {
   display: flex;

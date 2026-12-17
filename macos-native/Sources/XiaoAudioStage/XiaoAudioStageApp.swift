@@ -138,6 +138,11 @@ struct XiaoAudioStageApp: App {
                     store.importAudioFiles(toRow: 0)
                 }
                 .keyboardShortcut("i", modifiers: .command)
+
+                Button(store.lang == .vi ? "Nhúng link YouTube..." : "Embed YouTube Link...") {
+                    store.openYouTubeImport(toRow: 0)
+                }
+                .keyboardShortcut("y", modifiers: .command)
             }
 
             CommandGroup(replacing: .saveItem) {

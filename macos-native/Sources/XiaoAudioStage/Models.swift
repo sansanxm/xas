@@ -113,9 +113,10 @@ struct SoundCue: Identifiable, Codable, Equatable {
     var instrumentalPath: String? = nil
     var vocalsPath: String? = nil
     var isKaraoke: Bool = false
+    var youtubeUrl: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, name, filePath, row, colorHex, playMode, fadeIn, fadeOut, volume, loop, duration, peaks, instrumentalPath, vocalsPath, isKaraoke
+        case id, name, filePath, row, colorHex, playMode, fadeIn, fadeOut, volume, loop, duration, peaks, instrumentalPath, vocalsPath, isKaraoke, youtubeUrl
     }
 
     init(
@@ -133,7 +134,8 @@ struct SoundCue: Identifiable, Codable, Equatable {
         peaks: [Float] = [],
         instrumentalPath: String? = nil,
         vocalsPath: String? = nil,
-        isKaraoke: Bool = false
+        isKaraoke: Bool = false,
+        youtubeUrl: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -150,6 +152,7 @@ struct SoundCue: Identifiable, Codable, Equatable {
         self.instrumentalPath = instrumentalPath
         self.vocalsPath = vocalsPath
         self.isKaraoke = isKaraoke
+        self.youtubeUrl = youtubeUrl
     }
 
     init(from decoder: Decoder) throws {
@@ -169,6 +172,7 @@ struct SoundCue: Identifiable, Codable, Equatable {
         instrumentalPath = try c.decodeIfPresent(String.self, forKey: .instrumentalPath)
         vocalsPath = try c.decodeIfPresent(String.self, forKey: .vocalsPath)
         isKaraoke = try c.decodeIfPresent(Bool.self, forKey: .isKaraoke) ?? false
+        youtubeUrl = try c.decodeIfPresent(String.self, forKey: .youtubeUrl)
     }
 
     var hasInstrumental: Bool {

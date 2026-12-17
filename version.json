@@ -1,7 +1,7 @@
 {
   "version": "2.1.3",
   "release_date": "2026-12-09",
-  "notes": "Phiên bản 2.1.3 — Cải tiến hiệu năng và trải nghiệm sân khấu.",
+  "notes": "Nhúng link YouTube trực tiếp vào ô nhạc (tự tải M4A chuẩn offline không quảng cáo trên cả macOS & Windows)",
   "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.1.3/XiaoAudioStage_Mac.zip",
   "mac_sha256": "555a3d791ffe3f07a2f3b22bb010eea5bfc70f235eef0bc0ddb9c9f8ee289bb3",
   "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.1.3/Xiao Audio Stage_2.1.3_x64-setup.exe",

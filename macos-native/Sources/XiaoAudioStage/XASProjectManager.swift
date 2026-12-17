@@ -51,6 +51,7 @@ struct XASSoundData: Codable {
     var peaks: [Float]?
     var color: String?
     var audioBase64: String?
+    var youtubeUrl: String?
 }
 
 final class XASProjectManager: Sendable {
@@ -139,7 +140,8 @@ final class XASProjectManager: Sendable {
                 duration: sound.duration,
                 peaks: sound.peaks,
                 color: sound.colorHex,
-                audioBase64: base64String
+                audioBase64: base64String,
+                youtubeUrl: sound.youtubeUrl
             )
         }
 
@@ -228,7 +230,8 @@ final class XASProjectManager: Sendable {
                 volume: snd.volume ?? 1.0,
                 loop: snd.loop ?? false,
                 duration: duration,
-                peaks: snd.peaks ?? []
+                peaks: snd.peaks ?? [],
+                youtubeUrl: snd.youtubeUrl
             )
             importedSounds.append(cue)
         }

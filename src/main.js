@@ -1402,6 +1402,7 @@ function renderDynamicRowsView(set) {
         ${lockBadgeHtml}
       </div>
       <div class="stage-row-actions">
+        ${!rowLocked ? `<button class="stage-row-yt-btn" data-row="${r}" title="Nhúng link YouTube">▶ YouTube</button>` : ''}
         <button class="stage-row-add-btn" data-row="${r}">${addLabel}</button>
       </div>
     `;
@@ -1514,12 +1515,14 @@ function renderDynamicRowsView(set) {
         const hotkey = ROW_HOTKEYS[r][colIdx] || '';
 
         const hasInst = !!audioEngine.getCachedInstrumental(sound.id) || !!sound.hasInstrumental;
+        const ytBadgeHtml = sound.youtubeUrl ? `<span class="tile-yt-badge" title="${escapeHtml(sound.youtubeUrl)}">YT</span>` : '';
         const karaokeBadgeHtml = hasInst ? `<span class="tile-karaoke-badge ${sound.isKaraoke ? 'active' : ''}" title="${sound.isKaraoke ? 'Đang phát Beat (Karaoke)' : 'Có sẵn Beat AI'}">${sound.isKaraoke ? 'KAO' : 'BEAT'}</span>` : '';
 
         tile.innerHTML = `
           <div class="tile-top-meta">
             <span class="tile-key-badge">${hotkey}</span>
             <div style="display: flex; align-items: center; gap: 4px;">
+              ${ytBadgeHtml}
               ${karaokeBadgeHtml}
               <button class="tile-play-btn" data-action="quick-play" title="Phát ngay">${!unlocked ? '🔒' : (isPlaying ? '⏹' : '▶')}</button>
             </div>
@@ -1723,6 +1726,12 @@ function renderDynamicRowsView(set) {
         moveSound(draggedSoundId, r, null, 'end');
       }
     });
+
+    // YouTube button handler
+    const ytRowBtn = rowHeader.querySelector('.stage-row-yt-btn');
+    if (ytRowBtn) {
+      ytRowBtn.addEventListener('click', () => openYouTubeModal(r));
+    }
 
     // Add button handler
     rowHeader.querySelector('.stage-row-add-btn').addEventListener('click', () => {
@@ -3716,7 +3725,7 @@ function escapeHtml(str) {
 // GITHUB AUTO-UPDATER & XIAO SYSTEM UTILITY MODALS (WINDOWS + CROSS-PLATFORM)
 // =========================================================================
 
-const APP_VERSION = '2.1.3';
+const APP_VERSION = '2.2.0';
 const GITHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/sansanxm/xas/main/version.json';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/sansanxm/xas/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/sansanxm/xas/releases';
@@ -3967,8 +3976,12 @@ function setupSidebarUtilityModals() {
   safeBind('btn-close-license-modal', 'click', () => hideModalOverlay(licOverlay));
   safeBind('lic-btn-close', 'click', () => hideModalOverlay(licOverlay));
 
+  safeBind('menu-item-embed-youtube', 'click', () => {
+    openYouTubeModal(0);
+  });
+
   // Backdrop click dismissal for all utility modals
-  [updateOverlay, shortcutsOverlay, sysOverlay, licOverlay, document.getElementById('audio-device-modal-overlay')].forEach((ov) => {
+  [updateOverlay, shortcutsOverlay, sysOverlay, licOverlay, document.getElementById('audio-device-modal-overlay'), document.getElementById('youtube-modal-overlay')].forEach((ov) => {
     if (!ov) return;
     ov.addEventListener('click', (e) => {
       if (e.target === ov) hideModalOverlay(ov);
@@ -4032,5 +4045,172 @@ function setupSidebarUtilityModals() {
   // Load RSA-2048 license status on startup
   refreshLicenseStatus();
 }
+
+// =========================================================================
+// YOUTUBE LINK EMBEDDING (AUTO-DOWNLOAD M4A INTO CACHED SOUND TILE)
+// =========================================================================
+
+function parseYouTubeLinks(rawText) {
+  const tokens = String(rawText || '')
+    .split(/\s+/)
+    .map(s => s.replace(/^[ ,;"'<>]+|[ ,;"'<>]+$/g, ''))
+    .filter(Boolean);
+  const re = /^https?:\/\/(www\.|m\.|music\.)?(youtube\.com\/(watch\?.*v=|shorts\/|live\/|embed\/)|youtu\.be\/)[A-Za-z0-9_-]{8,16}/i;
+  const out = [];
+  for (const t of tokens) {
+    if (re.test(t) && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
+
+function openYouTubeModal(row = 0) {
+  const set = getActiveSet();
+  if (!set) return;
+  if (!isLicensed() && row > 0) {
+    openLicenseModal();
+    return;
+  }
+  const existing = set.sounds.filter(s => s.row === row).length;
+  const limit = !isLicensed() ? FREE_MAX_ROW1_TRACKS : 10;
+  if (existing >= limit) {
+    showToast(
+      !isLicensed()
+        ? 'Bản miễn phí chỉ dùng tối đa 3 bài cho Hàng 1. Kích hoạt Pro để mở khóa!'
+        : `Hàng ${row + 1} đã đầy tối đa 10 bài.`,
+      'error'
+    );
+    if (!isLicensed()) openLicenseModal();
+    return;
+  }
+
+  const rowSelect = document.getElementById('yt-target-row');
+  if (rowSelect) {
+    rowSelect.value = String(row);
+    Array.from(rowSelect.options).forEach((opt) => {
+      const rVal = parseInt(opt.value, 10);
+      const locked = !isLicensed() && rVal > 0;
+      const base = opt.textContent.replace(' 🔒', '');
+      opt.textContent = locked ? `${base} 🔒` : base;
+    });
+  }
+  const statusEl = document.getElementById('yt-status-msg');
+  const errEl = document.getElementById('yt-error-msg');
+  if (statusEl) statusEl.textContent = '';
+  if (errEl) errEl.textContent = '';
+  showModalOverlay(document.getElementById('youtube-modal-overlay'));
+}
+
+(function bindYouTubeModalEvents() {
+  const ytOverlay = document.getElementById('youtube-modal-overlay');
+  const ytInput = document.getElementById('yt-url-input');
+  const ytRowSel = document.getElementById('yt-target-row');
+  const ytStatus = document.getElementById('yt-status-msg');
+  const ytError = document.getElementById('yt-error-msg');
+  const ytBtnImport = document.getElementById('yt-btn-import');
+
+  document.getElementById('btn-close-yt-modal')?.addEventListener('click', () => hideModalOverlay(ytOverlay));
+  document.getElementById('yt-btn-cancel')?.addEventListener('click', () => hideModalOverlay(ytOverlay));
+
+  document.getElementById('yt-btn-paste')?.addEventListener('click', async () => {
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (ytInput && clip) {
+        ytInput.value = ytInput.value.trim() ? `${ytInput.value.trim()}\n${clip}` : clip;
+      }
+    } catch {}
+  });
+
+  ytBtnImport?.addEventListener('click', async () => {
+    const set = getActiveSet();
+    if (!set) return;
+
+    const chosenRow = ytRowSel ? parseInt(ytRowSel.value, 10) : 0;
+    if (!isLicensed() && chosenRow > 0) {
+      hideModalOverlay(ytOverlay);
+      openLicenseModal();
+      return;
+    }
+
+    const links = parseYouTubeLinks(ytInput ? ytInput.value : '');
+    if (links.length === 0) {
+      if (ytError) ytError.textContent = 'Vui lòng dán ít nhất 1 link YouTube hợp lệ (youtube.com hoặc youtu.be).';
+      return;
+    }
+
+    const currentCount = set.sounds.filter(s => s.row === chosenRow).length;
+    const limit = !isLicensed() ? FREE_MAX_ROW1_TRACKS : 10;
+    const avail = Math.max(0, limit - currentCount);
+    if (avail <= 0) {
+      if (ytError) ytError.textContent = `Hàng ${chosenRow + 1} đã đủ giới hạn bài.`;
+      if (!isLicensed()) openLicenseModal();
+      return;
+    }
+
+    const queue = links.slice(0, avail);
+    if (ytBtnImport) ytBtnImport.disabled = true;
+    if (ytError) ytError.textContent = '';
+
+    let added = 0;
+    const errors = [];
+
+    for (let i = 0; i < queue.length; i++) {
+      const link = queue[i];
+      if (ytStatus) ytStatus.textContent = `[${i + 1}/${queue.length}] Đang tải & rút trích âm thanh từ YouTube (lần đầu sẽ tự cài yt-dlp)...`;
+      try {
+        const res = await invokeTauri('import_youtube_audio', { url: link });
+        const bytes = await invokeTauri('read_binary_file', { filePath: res.filePath });
+        const uint8 = new Uint8Array(bytes);
+        const buf = uint8.buffer.slice(uint8.byteOffset, uint8.byteOffset + uint8.byteLength);
+        const lowerPath = String(res.filePath || '').toLowerCase();
+        const mime = lowerPath.endsWith('.webm') ? 'audio/webm' : 'audio/mp4';
+        const blob = new Blob([buf], { type: mime });
+
+        const soundId = 'sound_' + Math.random().toString(36).substr(2, 9);
+        await saveAudioBlob(soundId, blob);
+        const decoded = await audioEngine.loadAudioBuffer(soundId, buf.slice(0));
+
+        const existingInRow = set.sounds.filter(s => s.row === chosenRow).length;
+        set.sounds.push({
+          id: soundId,
+          row: chosenRow,
+          col: existingInRow,
+          name: res.title || `YouTube (${res.videoId})`,
+          hotkey: ROW_HOTKEYS[chosenRow][existingInRow] || '',
+          playMode: set.defaultPlayMode || 'solo',
+          fadeIn: 1.0,
+          fadeOut: set.defaultFadeOut || 1.5,
+          volume: 1.0,
+          loop: false,
+          duration: decoded.duration,
+          peaks: decoded.peaks,
+          color: set.color || '#8B5CF6',
+          youtubeUrl: res.sourceUrl
+        });
+        reindexRowHotkeys(set);
+        added++;
+      } catch (err) {
+        errors.push(err?.message || String(err));
+      }
+    }
+
+    if (ytBtnImport) ytBtnImport.disabled = false;
+
+    if (added > 0) {
+      saveStateToStorage();
+      renderCuesStage();
+      renderSetsList();
+      renderInspector();
+      showToast(`Đã nhúng ${added} bài nhạc từ YouTube vào Hàng ${chosenRow + 1}!`, 'success');
+    }
+
+    if (errors.length > 0) {
+      if (ytError) ytError.textContent = errors.join(' | ');
+      if (ytStatus) ytStatus.textContent = '';
+    } else {
+      if (ytInput) ytInput.value = '';
+      hideModalOverlay(ytOverlay);
+    }
+  });
+})();
 
 window.addEventListener('DOMContentLoaded', initApp);

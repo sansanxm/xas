@@ -208,6 +208,10 @@ struct ContentView: View {
             AudioTrimmerSheet(cue: cue)
                 .environmentObject(store)
         }
+        .sheet(isPresented: $store.showYouTubeSheet) {
+            YouTubeEmbedSheet(initialRow: store.youtubeTargetRow)
+                .environmentObject(store)
+        }
         .overlay(alignment: .bottom) {
             if let toast = store.toast {
                 toastBanner(toast)
@@ -582,19 +586,31 @@ struct ContentView: View {
                     .buttonStyle(.borderless)
                     .foregroundStyle(.orange)
                 } else {
-                    Button {
-                        store.importAudioFiles(toRow: rowIdx)
-                    } label: {
-                        Label(
-                            (rowIdx == 0 && !store.isLicensed && cues.count >= 3)
-                                ? (store.lang == .vi ? "Mở khóa thêm ô" : "Unlock more slots")
-                                : (store.lang == .vi ? "Thêm nhạc" : "Add Audio"),
-                            systemImage: (rowIdx == 0 && !store.isLicensed && cues.count >= 3) ? "lock.fill" : "plus.circle"
-                        )
-                        .font(.subheadline.weight(.medium))
+                    HStack(spacing: 12) {
+                        Button {
+                            store.openYouTubeImport(toRow: rowIdx)
+                        } label: {
+                            Label("YouTube", systemImage: "play.rectangle.fill")
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.red)
+                        .help(store.lang == .vi ? "Nhúng link YouTube vào Hàng \(rowIdx + 1)" : "Embed YouTube link into Row \(rowIdx + 1)")
+
+                        Button {
+                            store.importAudioFiles(toRow: rowIdx)
+                        } label: {
+                            Label(
+                                (rowIdx == 0 && !store.isLicensed && cues.count >= 3)
+                                    ? (store.lang == .vi ? "Mở khóa thêm ô" : "Unlock more slots")
+                                    : (store.lang == .vi ? "Thêm nhạc" : "Add Audio"),
+                                systemImage: (rowIdx == 0 && !store.isLicensed && cues.count >= 3) ? "lock.fill" : "plus.circle"
+                            )
+                            .font(.subheadline.weight(.medium))
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle((rowIdx == 0 && !store.isLicensed && cues.count >= 3) ? .orange : store.settings.accent.color)
                     }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle((rowIdx == 0 && !store.isLicensed && cues.count >= 3) ? .orange : store.settings.accent.color)
                 }
             }
 
@@ -752,6 +768,18 @@ struct ContentView: View {
             return true
         }
         .dropDestination(for: URL.self) { urls, _ in
+            let ytLinks = urls.filter { YouTubeService.isYouTubeURL($0) }
+            if !ytLinks.isEmpty {
+                let raw = ytLinks.map(\.absoluteString).joined(separator: "\n")
+                store.showToast(store.lang == .vi ? "Đang tải âm thanh từ YouTube..." : "Downloading YouTube audio...", style: .info)
+                Task {
+                    let res = await store.importYouTubeURLs(raw, toRow: rowIdx)
+                    if let firstErr = res.errors.first {
+                        store.showToast(firstErr, style: .error)
+                    }
+                }
+                return true
+            }
             let audioExts: Set<String> = ["mp3", "wav", "m4a", "aiff", "aif", "flac", "ogg", "caf"]
             let valid = urls.filter { audioExts.contains($0.pathExtension.lowercased()) }
             guard !valid.isEmpty else { return false }
@@ -812,6 +840,13 @@ struct ContentView: View {
                 Label(store.lang == .vi ? "Thêm nhạc" : "Add Audio", systemImage: "plus")
             }
             .help(store.lang == .vi ? "Thêm bài nhạc từ máy tính (⌘I)" : "Import Audio Files (⌘I)")
+
+            Button {
+                store.openYouTubeImport(toRow: 0)
+            } label: {
+                Label("YouTube", systemImage: "play.rectangle.fill")
+            }
+            .help(store.lang == .vi ? "Nhúng link YouTube thành ô nhạc (⌘Y)" : "Embed YouTube Link (⌘Y)")
 
             Picker(
                 "",
@@ -1053,6 +1088,15 @@ struct SoundPadCard: View {
 
                     Spacer(minLength: 2)
 
+                    if cue.youtubeUrl != nil {
+                        Text("YT")
+                            .font(.system(size: 10, weight: .bold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(Color.red.opacity(0.18), in: Capsule())
+                            .foregroundStyle(.red)
+                    }
+
                     if isSeparating {
                         ProgressView()
                             .controlSize(.mini)
@@ -1223,6 +1267,15 @@ struct SoundListRow: View {
                 .frame(height: 22)
 
                 Spacer()
+
+                if cue.youtubeUrl != nil {
+                    Text("YT")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.red.opacity(0.18), in: Capsule())
+                        .foregroundStyle(.red)
+                }
 
                 if cue.hasInstrumental {
                     Text(cue.isKaraoke ? "KARAOKE" : "BEAT")

@@ -2,6 +2,7 @@ mod audio_device;
 mod demucs_service;
 mod license_service;
 mod updater_service;
+mod youtube_service;
 
 use audio_device::{get_audio_output_devices, set_audio_output_device};
 use demucs_service::{
@@ -10,6 +11,7 @@ use demucs_service::{
 };
 use license_service::{get_license_status, activate_license_key, deactivate_license_key};
 use updater_service::{fetch_github_manifest, open_external_url, download_and_launch_windows_update};
+use youtube_service::import_youtube_audio;
 
 #[tauri::command]
 fn exit_app(app_handle: tauri::AppHandle) {
@@ -45,6 +47,7 @@ pub fn run() {
       get_license_status,
       activate_license_key,
       deactivate_license_key,
+      import_youtube_audio,
       exit_app,
       is_fullscreen,
       set_fullscreen,

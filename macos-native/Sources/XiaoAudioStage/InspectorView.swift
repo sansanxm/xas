@@ -207,6 +207,27 @@ struct InspectorView: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: 28)
+
+            if let ytUrl = sound.youtubeUrl, !ytUrl.isEmpty {
+                Divider()
+                HStack(spacing: 6) {
+                    Image(systemName: "play.rectangle.fill")
+                        .foregroundStyle(.red)
+                    Text(ytUrl)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Button(store.lang == .vi ? "Mở YT" : "Open") {
+                        if let u = URL(string: ytUrl) {
+                            NSWorkspace.shared.open(u)
+                        }
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                }
+            }
         }
         .inspectorCard()
 
