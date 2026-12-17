@@ -16,35 +16,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-macos-native:
-    runs-on: macos-latest
-    outputs:
-      version: ${{ steps.meta.outputs.version }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Determine version
-        id: meta
-        run: |
-          if [[ "${{ github.ref_type }}" == "tag" ]]; then
-            VER="${GITHUB_REF_NAME#v}"
-          else
-            VER=$(node -p "require('./package.json').version")
-          fi
-          echo "version=$VER" >> "$GITHUB_OUTPUT"
-
-      - name: Build macOS SwiftUI Native (Universal arm64 + x86_64)
-        run: zsh macos-native/build_macos.sh "${{ steps.meta.outputs.version }}" universal
-
-      - name: Upload macOS artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-native-artifacts
-          path: |
-            macos-native/dist/XiaoAudioStage_Mac.zip
-            macos-native/dist/XiaoAudioStage_Mac.dmg
-
   build-windows-tauri:
     runs-on: windows-latest
     steps:
@@ -75,7 +46,7 @@ jobs:
             src-tauri/target/release/bundle/msi/*.msi
 
   publish-release:
-    needs: [build-macos-native, build-windows-tauri]
+    needs: [build-windows-tauri]
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
@@ -86,24 +57,37 @@ jobs:
         with:
           ref: main
 
-      - name: Download all build artifacts
+      - name: Determine version
+        id: meta
+        run: |
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            VER=$(node -p "require('./package.json').version")
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Download Windows build artifacts
         uses: actions/download-artifact@v4
         with:
-          path: release_assets
+          name: windows-tauri-artifacts
+          path: release_assets/windows
 
-      - name: Generate version.json with SHA-256 checksums
+      - name: Prepare macOS Universal + Windows assets & generate version.json
         id: manifest
         run: |
           python3 - << 'PY'
-          import hashlib, json, pathlib, datetime, os
+          import hashlib, json, pathlib, datetime
 
-          ver = "${{ needs.build-macos-native.outputs.version }}"
+          ver = "${{ steps.meta.outputs.version }}"
           tag = f"v{ver}"
           repo = "${{ github.repository }}"
           today = datetime.date.today().isoformat()
 
           assets_dir = pathlib.Path("release_assets")
-          mac_zip = next(assets_dir.rglob("XiaoAudioStage_Mac.zip"), None)
+          mac_prebuilt_dir = pathlib.Path("macos-native/release_prebuilt")
+          mac_zip = mac_prebuilt_dir / "XiaoAudioStage_Mac.zip"
+          mac_dmg = mac_prebuilt_dir / "XiaoAudioStage_Mac.dmg"
           win_exe = next(assets_dir.rglob("*.exe"), None)
 
           def sha256(p):
@@ -114,7 +98,7 @@ jobs:
           if not notes and cur_ver_file.exists():
               try:
                   old = json.loads(cur_ver_file.read_text(encoding="utf-8"))
-                  if old.get("version") == ver and old.get("notes"):
+                  if old.get("notes"):
                       notes = old["notes"]
               except Exception:
                   pass
@@ -126,7 +110,7 @@ jobs:
               "version": ver,
               "release_date": today,
               "notes": notes,
-              "mac_zip_url": f"{base}/{mac_zip.name}" if mac_zip else "",
+              "mac_zip_url": f"{base}/{mac_zip.name}" if mac_zip.exists() else "",
               "mac_sha256": sha256(mac_zip),
               "win_setup_url": f"{base}/{win_exe.name}" if win_exe else "",
               "win_sha256": sha256(win_exe),
@@ -136,7 +120,10 @@ jobs:
 
           out_flat = pathlib.Path("release_upload")
           out_flat.mkdir(exist_ok=True)
-          for p in list(assets_dir.rglob("*.zip")) + list(assets_dir.rglob("*.dmg")) + list(assets_dir.rglob("*.exe")) + list(assets_dir.rglob("*.msi")):
+          for p in [mac_zip, mac_dmg]:
+              if p.exists():
+                  (out_flat / p.name).write_bytes(p.read_bytes())
+          for p in list(assets_dir.rglob("*.exe")) + list(assets_dir.rglob("*.msi")):
               (out_flat / p.name).write_bytes(p.read_bytes())
 
           body = f"### Xiao Audio Stage v{ver} ({today})\n\n{notes}\n\n- **macOS Native (Universal)**: `XiaoAudioStage_Mac.zip` / `XiaoAudioStage_Mac.dmg`\n- **Windows**: Bộ cài `.exe` / `.msi`"
@@ -147,8 +134,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ needs.build-macos-native.outputs.version }}
-          name: "Xiao Audio Stage v${{ needs.build-macos-native.outputs.version }}"
+          tag_name: v${{ steps.meta.outputs.version }}
+          name: "Xiao Audio Stage v${{ steps.meta.outputs.version }}"
           body_path: release_notes.md
           draft: false
           prerelease: false
@@ -161,7 +148,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add version.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore: update version.json for v${{ needs.build-macos-native.outputs.version }} [skip ci]"
+            git commit -m "chore: update version.json for v${{ steps.meta.outputs.version }} [skip ci]"
             git pull --rebase --autostash origin main
             git push origin main
           fi

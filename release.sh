@@ -65,8 +65,12 @@ htxt = re.sub(r'© 2026 Xiao System • v[0-9]+\.[0-9]+\.[0-9]+', f'© 2026 Xiao
 idx_html.write_text(htxt, encoding="utf-8")
 PY
 
-echo "-> Đang build kiểm tra bản macOS Native v${VERSION}..."
-zsh "$ROOT_DIR/macos-native/build_macos.sh" "$VERSION" native
+echo "-> Đang build bản macOS Universal (arm64 + x86_64) v${VERSION}..."
+zsh "$ROOT_DIR/macos-native/build_macos.sh" "$VERSION" universal
+
+mkdir -p "$ROOT_DIR/macos-native/release_prebuilt"
+cp -f "$ROOT_DIR/macos-native/dist/XiaoAudioStage_Mac.zip" "$ROOT_DIR/macos-native/release_prebuilt/XiaoAudioStage_Mac.zip"
+cp -f "$ROOT_DIR/macos-native/dist/XiaoAudioStage_Mac.dmg" "$ROOT_DIR/macos-native/release_prebuilt/XiaoAudioStage_Mac.dmg"
 
 echo "-> Đang commit và đẩy tag v${VERSION} lên GitHub..."
 git add -A
