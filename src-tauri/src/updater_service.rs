@@ -1,4 +1,9 @@
 use std::process::Command;
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[tauri::command]
 pub async fn fetch_github_manifest(url: String) -> Result<String, String> {
@@ -9,8 +14,10 @@ pub async fn fetch_github_manifest(url: String) -> Result<String, String> {
                 r#"[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $ProgressPreference = 'SilentlyContinue'; (Invoke-WebRequest -Uri '{}' -UseBasicParsing -Headers @{{'Cache-Control'='no-cache'; 'User-Agent'='XiaoAudioStage-Win'}} -TimeoutSec 12).Content"#,
                 url.replace('\'', "''")
             );
-            let out = Command::new("powershell")
-                .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
+            let mut cmd = Command::new("powershell");
+            cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ps]);
+            cmd.creation_flags(CREATE_NO_WINDOW);
+            let out = cmd
                 .output()
                 .map_err(|e| format!("PowerShell error: {}", e))?;
 
@@ -49,9 +56,10 @@ pub async fn fetch_github_manifest(url: String) -> Result<String, String> {
 pub fn open_external_url(url: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        Command::new("cmd")
-            .args(["/C", "start", "", &url])
-            .spawn()
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/C", "start", "", &url]);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd.spawn()
             .map_err(|e| format!("Failed to open URL: {}", e))?;
     }
     #[cfg(target_os = "macos")]
@@ -111,8 +119,10 @@ Write-Output $dest
                 clean_sha.replace('\'', "''")
             );
 
-            let out = Command::new("powershell")
-                .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
+            let mut cmd = Command::new("powershell");
+            cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ps]);
+            cmd.creation_flags(CREATE_NO_WINDOW);
+            let out = cmd
                 .output()
                 .map_err(|e| format!("PowerShell download error: {}", e))?;
 

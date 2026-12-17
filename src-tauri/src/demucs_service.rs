@@ -1,6 +1,11 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct SeparationResult {
@@ -136,6 +141,8 @@ pub async fn separate_vocals(audio_path: String, custom_dir: Option<String>) -> 
            .arg(&target_dir_clone)
            .arg("htdemucs")
            .env("PYTHONWARNINGS", "ignore");
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(CREATE_NO_WINDOW);
 
         // Add static ffmpeg bin if present
         let ffmpeg_dir = PathBuf::from("/Volumes/MAC DATA/Study App/development/sound/Soundux/bin");
@@ -349,9 +356,10 @@ if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     Write-Output $dialog.SelectedPath
 }
 "#;
-            let output = Command::new("powershell")
-                .args(["-NoProfile", "-NonInteractive", "-Command", script])
-                .output();
+            let mut cmd = Command::new("powershell");
+            cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+            cmd.creation_flags(CREATE_NO_WINDOW);
+            let output = cmd.output();
 
             match output {
                 Ok(out) => {

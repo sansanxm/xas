@@ -10,6 +10,11 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -118,9 +123,10 @@ fn compute_hardware_id() -> String {
     #[cfg(target_os = "windows")]
     {
         let mut guid = String::new();
-        if let Ok(out) = Command::new("reg")
-            .args(["query", r"HKLM\SOFTWARE\Microsoft\Cryptography", "/v", "MachineGuid"])
-            .output()
+        let mut cmd = Command::new("reg");
+        cmd.args(["query", r"HKLM\SOFTWARE\Microsoft\Cryptography", "/v", "MachineGuid"]);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        if let Ok(out) = cmd.output()
         {
             let text = String::from_utf8_lossy(&out.stdout);
             for line in text.lines() {

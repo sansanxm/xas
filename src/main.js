@@ -1767,7 +1767,7 @@ function renderDynamicRowsView(set) {
       ? (state.language === 'en' ? `🔒 Unlock ${meta.name}` : `🔒 Mở khóa ${meta.name}`)
       : (rowAtFreeCap
         ? (state.language === 'en' ? '🔒 Unlock more slots' : '🔒 Mở khóa thêm ô')
-        : `+ ${t('addTrackBtn')} (${meta.name})`);
+        : `${t('addTrackBtn')} (${meta.name})`);
 
     const lockBadgeHtml = rowLocked
       ? `<span class="stage-row-locked-badge">${state.language === 'en' ? '🔒 Locked • Pro' : '🔒 Đã khóa • Bản Pro'}</span>`
@@ -4125,7 +4125,7 @@ function escapeHtml(str) {
 // GITHUB AUTO-UPDATER & XIAO SYSTEM UTILITY MODALS (WINDOWS + CROSS-PLATFORM)
 // =========================================================================
 
-const APP_VERSION = '2.2.7';
+const APP_VERSION = '2.2.8';
 const GITHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/sansanxm/xas/main/version.json';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/sansanxm/xas/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/sansanxm/xas/releases';

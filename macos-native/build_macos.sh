@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="${0:A:h}"
-VERSION="${1:-2.2.7}"
+VERSION="${1:-2.2.8}"
 ARCH_MODE="${2:-native}" # "native" | "universal"
 
 cd "$SCRIPT_DIR"

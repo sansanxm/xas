@@ -1,7 +1,7 @@
 {
   "version": "2.2.7",
   "release_date": "2026-12-17",
-  "notes": "Sửa lỗi safeBind khiến toàn bộ nút chức năng, phím tắt và lấy mã máy HWID trên Windows không hoạt động",
+  "notes": "Ẩn hoàn toàn cửa sổ dòng lệnh đen khi khởi động trên Windows & chỉnh gọn thanh menu",
   "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.7/XiaoAudioStage_Mac.zip",
   "mac_sha256": "5cf89f55b343bf9780d1b64ae9e0a6ab25af6dd722ebe4f19761eb67179a7599",
   "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.7/Xiao Audio Stage_2.2.7_x64-setup.exe",
