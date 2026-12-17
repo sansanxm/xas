@@ -52,6 +52,8 @@ struct XASSoundData: Codable {
     var color: String?
     var audioBase64: String?
     var youtubeUrl: String?
+    var eqGains: [Double]?
+    var eqEnabled: Bool?
 }
 
 final class XASProjectManager: Sendable {
@@ -141,7 +143,9 @@ final class XASProjectManager: Sendable {
                 peaks: sound.peaks,
                 color: sound.colorHex,
                 audioBase64: base64String,
-                youtubeUrl: sound.youtubeUrl
+                youtubeUrl: sound.youtubeUrl,
+                eqGains: sound.eqGains,
+                eqEnabled: sound.eqEnabled
             )
         }
 
@@ -231,7 +235,9 @@ final class XASProjectManager: Sendable {
                 loop: snd.loop ?? false,
                 duration: duration,
                 peaks: snd.peaks ?? [],
-                youtubeUrl: snd.youtubeUrl
+                youtubeUrl: snd.youtubeUrl,
+                eqGains: EQBands.normalized(snd.eqGains),
+                eqEnabled: snd.eqEnabled ?? true
             )
             importedSounds.append(cue)
         }

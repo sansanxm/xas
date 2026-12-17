@@ -128,8 +128,65 @@ const state = {
   language: 'vi',            // 'vi' | 'en'
   searchFilter: '',
   audioDeviceId: 'default',
-  customVocalDir: ''
+  customVocalDir: '',
+  showEQPanel: true
 };
+
+// =========================================================================
+// PER-TRACK 8-BAND EQ CONSTANTS & HELPERS
+// =========================================================================
+const EQ_BANDS_FREQ = [60, 150, 400, 1000, 2500, 5000, 10000, 16000];
+const EQ_BANDS_LABELS = ['60', '150', '400', '1k', '2.5k', '5k', '10k', '16k'];
+const EQ_DEFAULT_GAINS = [0, 0, 0, 0, 0, 0, 0, 0];
+const EQ_PRESETS = [
+  { id: 'flat', vi: 'Phẳng (Flat)', en: 'Flat', gains: [0, 0, 0, 0, 0, 0, 0, 0] },
+  { id: 'live', vi: 'Sân khấu', en: 'Live Stage', gains: [3.5, 2.0, -1.5, 0.0, 2.0, 3.0, 3.5, 2.0] },
+  { id: 'bass', vi: 'Tăng Bass', en: 'Bass Boost', gains: [6.5, 4.5, 1.5, 0.0, 0.5, 1.5, 2.0, 1.0] },
+  { id: 'vocal', vi: 'Sáng tiếng', en: 'Vocal Bright', gains: [-2.0, -1.0, 0.5, 2.5, 4.0, 4.5, 3.5, 2.0] },
+  { id: 'mc', vi: 'MC / Nói', en: 'MC / Speech', gains: [-6.0, -3.0, 1.0, 3.5, 4.5, 3.0, 1.5, -1.0] }
+];
+
+function normalizeEQGains(raw) {
+  const out = [0, 0, 0, 0, 0, 0, 0, 0];
+  if (!Array.isArray(raw)) return out;
+  for (let i = 0; i < 8; i++) {
+    const v = Number(raw[i]);
+    out[i] = Number.isFinite(v) ? Math.max(-12, Math.min(12, v)) : 0;
+  }
+  return out;
+}
+
+function matchingEQPresetId(gains) {
+  const norm = normalizeEQGains(gains);
+  for (const preset of EQ_PRESETS) {
+    if (norm.every((g, i) => Math.abs(g - preset.gains[i]) < 0.15)) {
+      return preset.id;
+    }
+  }
+  return 'custom';
+}
+
+function hasCustomEQ(sound) {
+  if (!sound || sound.eqEnabled === false) return false;
+  return normalizeEQGains(sound.eqGains).some(g => Math.abs(g) > 0.05);
+}
+
+function updateTrackEQState(soundId, mutator) {
+  const set = getActiveSet();
+  if (!set) return;
+  const sound = set.sounds.find(s => s.id === soundId);
+  if (!sound) return;
+  if (!Array.isArray(sound.eqGains) || sound.eqGains.length !== 8) {
+    sound.eqGains = [...EQ_DEFAULT_GAINS];
+  }
+  if (sound.eqEnabled === undefined) {
+    sound.eqEnabled = true;
+  }
+  mutator(sound);
+  sound.eqGains = normalizeEQGains(sound.eqGains);
+  audioEngine.updateTrackEQ(sound.id, sound.eqGains, sound.eqEnabled !== false);
+  saveStateToStorage();
+}
 
 // Helper to invoke Tauri commands consistently
 async function invokeTauri(cmd, args) {
@@ -504,6 +561,9 @@ function loadUserSettings() {
       if (parsed.masterVolume !== undefined) {
         audioEngine.setMasterVolume(parsed.masterVolume);
       }
+      if (parsed.showEQPanel !== undefined) {
+        state.showEQPanel = !!parsed.showEQPanel;
+      }
     } catch (e) {
       console.warn('Failed to load user settings:', e);
     }
@@ -524,7 +584,8 @@ function saveUserSettings() {
     language: state.language,
     masterVolume: currentVol,
     audioDeviceId: state.audioDeviceId || 'default',
-    customVocalDir: state.customVocalDir || ''
+    customVocalDir: state.customVocalDir || '',
+    showEQPanel: state.showEQPanel !== false
   };
   localStorage.setItem(USER_SETTINGS_KEY, JSON.stringify(payload));
 }
@@ -539,7 +600,8 @@ function getUserSettingsPayload() {
     language: state.language,
     masterVolume: currentVol,
     audioDeviceId: state.audioDeviceId || 'default',
-    customVocalDir: state.customVocalDir || ''
+    customVocalDir: state.customVocalDir || '',
+    showEQPanel: state.showEQPanel !== false
   };
 }
 
@@ -983,6 +1045,7 @@ function selectSound(soundId, isMulti = false) {
   highlightSelectedTiles();
   renderInspector();
   renderTopPlayerBar();
+  renderTrackEQPanel();
 }
 
 function clearSoundSelection() {
@@ -991,6 +1054,7 @@ function clearSoundSelection() {
   highlightSelectedTiles();
   renderInspector();
   renderTopPlayerBar();
+  renderTrackEQPanel();
 }
 
 function highlightSelectedTiles() {
@@ -1103,6 +1167,7 @@ function renderAll() {
   renderSetsList();
   renderCuesStage();
   renderInspector();
+  renderTrackEQPanel();
 }
 
 function getActiveOrSelectedSound() {
@@ -1218,6 +1283,269 @@ function renderTopPlayerBar() {
       seekFill.style.background = `linear-gradient(90deg, ${color}, #06B6D4)`;
     }
     if (seekThumb) seekThumb.style.left = `${percent}%`;
+  }
+}
+
+function getTrackEQTarget() {
+  const selected = getSelectedSound();
+  if (selected) return { sound: selected, isPlayingFallback: false };
+  const set = getActiveSet();
+  if (!set || !Array.isArray(set.sounds)) return { sound: null, isPlayingFallback: false };
+  const active = set.sounds.find(s => audioEngine.isPlaying(s.id) || audioEngine.isPaused(s.id));
+  if (active) return { sound: active, isPlayingFallback: true };
+  return { sound: null, isPlayingFallback: false };
+}
+
+function buildEQCurveSvgPath(gains, width = 700, height = 80) {
+  const midY = height / 2;
+  const pts = gains.map((g, i) => {
+    const x = (width * i) / 7;
+    const norm = Math.max(-1, Math.min(1, g / 12));
+    const y = midY - norm * (height / 2);
+    return { x, y };
+  });
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) {
+    const prev = pts[i - 1];
+    const curr = pts[i];
+    const midX = ((prev.x + curr.x) / 2).toFixed(1);
+    d += ` C ${midX} ${prev.y.toFixed(1)}, ${midX} ${curr.y.toFixed(1)}, ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+function renderTrackEQPanel() {
+  const container = document.getElementById('track-eq-panel');
+  if (!container) return;
+
+  const isEn = state.language === 'en';
+  const showPanel = state.showEQPanel !== false;
+  const { sound, isPlayingFallback } = getTrackEQTarget();
+  const gains = sound ? normalizeEQGains(sound.eqGains) : [...EQ_DEFAULT_GAINS];
+  const eqEnabled = sound ? (sound.eqEnabled !== false) : true;
+  const accent = sound ? (sound.color || '#8B5CF6') : '#8B5CF6';
+  const presetId = sound ? matchingEQPresetId(gains) : 'flat';
+  const hasChanges = gains.some(g => Math.abs(g) > 0.05);
+
+  const trackBadgeHtml = sound
+    ? `<span class="eq-track-pill" style="background: ${accent}20; color: var(--text-main);">
+         <span class="eq-track-dot" style="background: ${accent};"></span>
+         ${escapeHtml(isPlayingFallback ? (isEn ? `Playing: ${sound.name}` : `Đang phát: ${sound.name}`) : sound.name)}
+       </span>`
+    : `<span class="eq-hint-text">${isEn ? 'Select a track to edit its EQ' : 'Chọn 1 bài nhạc để chỉnh EQ riêng'}</span>`;
+
+  const presetsHtml = (showPanel && sound)
+    ? `<div class="eq-controls-right">
+         ${EQ_PRESETS.map(p => {
+           const active = presetId === p.id;
+           const style = active ? `style="background: ${accent}33; color: ${accent};"` : '';
+           return `<button class="eq-preset-pill ${active ? 'active' : ''}" data-eq-preset="${p.id}" ${style}>${isEn ? p.en : p.vi}</button>`;
+         }).join('')}
+         ${presetId === 'custom' ? `<span class="eq-preset-pill active" style="background: ${accent}26; color: ${accent}; cursor: default;">${isEn ? 'Custom' : 'Tuỳ chỉnh'}</span>` : ''}
+         <span class="eq-divider"></span>
+         <button class="eq-bypass-btn ${eqEnabled ? '' : 'bypassed'}" id="eq-btn-bypass">${eqEnabled ? (isEn ? 'Active' : 'Đang bật') : 'Bypass'}</button>
+         <button class="eq-reset-btn" id="eq-btn-reset" title="${isEn ? 'Reset track EQ to Flat (0 dB)' : 'Đưa EQ bài này về Phẳng (0 dB)'}" ${(!hasChanges && eqEnabled) ? 'disabled' : ''}>↺</button>
+       </div>`
+    : '';
+
+  const fadersHtml = showPanel
+    ? `<div class="eq-console-body ${!sound ? 'disabled' : (!eqEnabled ? 'bypassed' : '')}">
+         <div class="eq-db-scale">
+           <span>+12</span>
+           <span>0 dB</span>
+           <span>-12</span>
+         </div>
+         <div class="eq-sliders-area" id="eq-sliders-area">
+           <svg class="eq-curve-svg" viewBox="0 0 700 80" preserveAspectRatio="none">
+             <line x1="0" y1="40" x2="700" y2="40" stroke="currentColor" stroke-opacity="0.12" stroke-dasharray="4 4" />
+             <path id="eq-curve-path" d="${buildEQCurveSvgPath(gains)}" fill="none" stroke="${eqEnabled ? accent : '#94A3B8'}" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round" />
+           </svg>
+           ${EQ_BANDS_FREQ.map((freq, idx) => {
+             const g = gains[idx];
+             const pctFromTop = 50 - (g / 12) * 44;
+             const fillTop = Math.min(50, pctFromTop);
+             const fillHeight = Math.abs(pctFromTop - 50);
+             const labelVal = Math.abs(g) < 0.05 ? '0' : (g > 0 ? `+${g.toFixed(1)}` : g.toFixed(1));
+             const activeCol = eqEnabled ? accent : '#94A3B8';
+             const valStyle = (Math.abs(g) > 0.05 && eqEnabled && sound) ? `style="color: ${accent};"` : '';
+             return `
+               <div class="eq-fader-col" data-eq-band="${idx}">
+                 <div class="eq-val-label" id="eq-val-${idx}" ${valStyle}>${labelVal}</div>
+                 <div class="eq-fader-hit" data-eq-band="${idx}" title="${freq} Hz">
+                   <div class="eq-fader-track">
+                     <div class="eq-zero-tick"></div>
+                     <div class="eq-fader-fill" id="eq-fill-${idx}" style="top: ${fillTop}%; height: ${fillHeight}%; background: ${activeCol};"></div>
+                     <div class="eq-fader-thumb" id="eq-thumb-${idx}" style="top: ${pctFromTop}%; border-color: ${activeCol};"></div>
+                   </div>
+                 </div>
+                 <div class="eq-freq-label">${EQ_BANDS_LABELS[idx]}</div>
+               </div>`;
+           }).join('')}
+         </div>
+       </div>`
+    : '';
+
+  container.innerHTML = `
+    <div class="eq-header">
+      <button class="eq-toggle-btn" id="eq-btn-collapse">
+        <span style="color: ${(sound && hasCustomEQ(sound)) ? accent : 'inherit'};">🎚️</span>
+        <span>EQ 8-Band</span>
+        <span style="font-size: 10px; opacity: 0.65;">${showPanel ? '▼' : '▲'}</span>
+      </button>
+      ${trackBadgeHtml}
+      ${presetsHtml}
+    </div>
+    ${fadersHtml}
+  `;
+
+  const collapseBtn = document.getElementById('eq-btn-collapse');
+  if (collapseBtn) {
+    collapseBtn.addEventListener('click', () => {
+      state.showEQPanel = !(state.showEQPanel !== false);
+      saveUserSettings();
+      renderTrackEQPanel();
+    });
+  }
+
+  if (!showPanel || !sound) return;
+
+  container.querySelectorAll('[data-eq-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pid = btn.getAttribute('data-eq-preset');
+      const preset = EQ_PRESETS.find(p => p.id === pid);
+      if (!preset) return;
+      updateTrackEQState(sound.id, (s) => {
+        s.eqGains = [...preset.gains];
+        s.eqEnabled = true;
+      });
+      renderTrackEQPanel();
+      updateSoundCardEQBadge(sound.id);
+    });
+  });
+
+  const bypassBtn = document.getElementById('eq-btn-bypass');
+  if (bypassBtn) {
+    bypassBtn.addEventListener('click', () => {
+      updateTrackEQState(sound.id, (s) => {
+        s.eqEnabled = !(s.eqEnabled !== false);
+      });
+      renderTrackEQPanel();
+      updateSoundCardEQBadge(sound.id);
+    });
+  }
+
+  const resetBtn = document.getElementById('eq-btn-reset');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      updateTrackEQState(sound.id, (s) => {
+        s.eqGains = [...EQ_DEFAULT_GAINS];
+        s.eqEnabled = true;
+      });
+      renderTrackEQPanel();
+      updateSoundCardEQBadge(sound.id);
+    });
+  }
+
+  container.querySelectorAll('.eq-fader-hit').forEach(hit => {
+    const bandIdx = parseInt(hit.getAttribute('data-eq-band'), 10);
+
+    const applyPointerY = (clientY) => {
+      const rect = hit.getBoundingClientRect();
+      const pad = 6;
+      const usable = Math.max(12, rect.height - pad * 2);
+      const rel = Math.max(0, Math.min(1, (clientY - rect.top - pad) / usable));
+      const rawDb = (0.5 - rel) * 24;
+      const stepped = Math.round(rawDb * 2) / 2;
+      const snapped = Math.abs(stepped) < 0.25 ? 0 : Math.max(-12, Math.min(12, stepped));
+
+      updateTrackEQState(sound.id, (s) => {
+        s.eqGains[bandIdx] = snapped;
+        if (s.eqEnabled === false) s.eqEnabled = true;
+      });
+
+      const pctFromTop = 50 - (snapped / 12) * 44;
+      const fillTop = Math.min(50, pctFromTop);
+      const fillHeight = Math.abs(pctFromTop - 50);
+      const valEl = document.getElementById(`eq-val-${bandIdx}`);
+      const fillEl = document.getElementById(`eq-fill-${bandIdx}`);
+      const thumbEl = document.getElementById(`eq-thumb-${bandIdx}`);
+      if (valEl) {
+        valEl.textContent = Math.abs(snapped) < 0.05 ? '0' : (snapped > 0 ? `+${snapped.toFixed(1)}` : snapped.toFixed(1));
+        valEl.style.color = Math.abs(snapped) > 0.05 ? accent : '';
+      }
+      if (fillEl) {
+        fillEl.style.top = `${fillTop}%`;
+        fillEl.style.height = `${fillHeight}%`;
+      }
+      if (thumbEl) {
+        thumbEl.style.top = `${pctFromTop}%`;
+      }
+      const curveEl = document.getElementById('eq-curve-path');
+      if (curveEl) {
+        curveEl.setAttribute('d', buildEQCurveSvgPath(sound.eqGains));
+      }
+    };
+
+    hit.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      hit.setPointerCapture(e.pointerId);
+      applyPointerY(e.clientY);
+
+      const onMove = (mv) => applyPointerY(mv.clientY);
+      const onUp = () => {
+        hit.removeEventListener('pointermove', onMove);
+        hit.removeEventListener('pointerup', onUp);
+        hit.removeEventListener('pointercancel', onUp);
+        renderTrackEQPanel();
+        updateSoundCardEQBadge(sound.id);
+      };
+      hit.addEventListener('pointermove', onMove);
+      hit.addEventListener('pointerup', onUp);
+      hit.addEventListener('pointercancel', onUp);
+    });
+
+    hit.addEventListener('dblclick', () => {
+      updateTrackEQState(sound.id, (s) => {
+        s.eqGains[bandIdx] = 0;
+      });
+      renderTrackEQPanel();
+      updateSoundCardEQBadge(sound.id);
+    });
+  });
+}
+
+function updateSoundCardEQBadge(soundId) {
+  const set = getActiveSet();
+  if (!set) return;
+  const sound = set.sounds.find(s => s.id === soundId);
+  if (!sound) return;
+  const showEq = hasCustomEQ(sound);
+  const tileMeta = document.querySelector(`.sound-tile[data-sound-id="${soundId}"] .tile-top-meta > div`);
+  if (tileMeta) {
+    let badge = tileMeta.querySelector('.tile-eq-badge');
+    if (showEq && !badge) {
+      badge = document.createElement('span');
+      badge.className = 'tile-eq-badge';
+      badge.textContent = 'EQ';
+      badge.style.color = sound.color || '#8B5CF6';
+      tileMeta.prepend(badge);
+    } else if (!showEq && badge) {
+      badge.remove();
+    }
+  }
+  const rowCell = document.querySelector(`#row-${soundId} td:nth-child(3)`);
+  if (rowCell) {
+    let rowBadge = rowCell.querySelector('.tile-eq-badge');
+    if (showEq && !rowBadge) {
+      rowBadge = document.createElement('span');
+      rowBadge.className = 'tile-eq-badge';
+      rowBadge.style.marginLeft = '6px';
+      rowBadge.style.verticalAlign = 'middle';
+      rowBadge.textContent = 'EQ';
+      rowCell.appendChild(rowBadge);
+    } else if (!showEq && rowBadge) {
+      rowBadge.remove();
+    }
   }
 }
 
@@ -1520,6 +1848,7 @@ function renderDynamicRowsView(set) {
         const hotkey = ROW_HOTKEYS[r][colIdx] || '';
 
         const hasInst = !!audioEngine.getCachedInstrumental(sound.id) || !!sound.hasInstrumental;
+        const eqBadgeHtml = hasCustomEQ(sound) ? `<span class="tile-eq-badge" style="color: ${soundColor};" title="EQ đã tuỳ chỉnh">EQ</span>` : '';
         const ytBadgeHtml = sound.youtubeUrl ? `<span class="tile-yt-badge" title="${escapeHtml(sound.youtubeUrl)}">YT</span>` : '';
         const karaokeBadgeHtml = hasInst ? `<span class="tile-karaoke-badge ${sound.isKaraoke ? 'active' : ''}" title="${sound.isKaraoke ? 'Đang phát Beat (Karaoke)' : 'Có sẵn Beat AI'}">${sound.isKaraoke ? 'KAO' : 'BEAT'}</span>` : '';
 
@@ -1527,6 +1856,7 @@ function renderDynamicRowsView(set) {
           <div class="tile-top-meta">
             <span class="tile-key-badge">${hotkey}</span>
             <div style="display: flex; align-items: center; gap: 4px;">
+              ${eqBadgeHtml}
               ${ytBadgeHtml}
               ${karaokeBadgeHtml}
               <button class="tile-play-btn" data-action="quick-play" title="Phát ngay">${!unlocked ? '🔒' : (isPlaying ? '⏹' : '▶')}</button>
@@ -1847,12 +2177,13 @@ function renderListView(set) {
     const playBtnText = isPlaying ? t('btnStop') : t('btnPlay');
     const trimBtnText = t('btnTrim');
 
+    const eqPill = hasCustomEQ(sound) ? ` <span class="tile-eq-badge" style="margin-left: 6px; vertical-align: middle;">EQ</span>` : '';
     tr.innerHTML = `
       <td><span class="tile-key-badge">${sound.hotkey || '-'}</span></td>
       <td><span class="status-dot ${statusClass}"></span></td>
       <td style="font-weight: 800; font-size: 14px;">
         <span class="set-color-dot" style="background-color: ${soundColor}; display: inline-block; vertical-align: middle; margin-right: 6px;"></span>
-        ${escapeHtml(sound.name)}
+        ${escapeHtml(sound.name)}${eqPill}
       </td>
       <td style="font-weight: 600;">${modeDesc}</td>
       <td style="font-family: var(--font-mono); font-weight: 700;">${sound.fadeIn}s / ${sound.fadeOut}s</td>
@@ -2118,6 +2449,7 @@ audioEngine.onEnded = (soundId, sound) => {
 audioEngine.onStateChange = (soundId) => {
   updateTilePlaybackUI(soundId);
   renderTopPlayerBar();
+  renderTrackEQPanel();
 };
 
 // =========================================================================
@@ -2970,7 +3302,7 @@ function setupEventListeners() {
 
   if (cuesStage) {
     cuesStage.addEventListener('click', (e) => {
-      if (e.target.closest('.sound-tile') || e.target.closest('button') || e.target.closest('tr') || e.target.closest('input')) {
+      if (e.target.closest('.sound-tile') || e.target.closest('button') || e.target.closest('tr') || e.target.closest('input') || e.target.closest('#track-eq-panel')) {
         return;
       }
       clearSoundSelection();
@@ -3730,7 +4062,7 @@ function escapeHtml(str) {
 // GITHUB AUTO-UPDATER & XIAO SYSTEM UTILITY MODALS (WINDOWS + CROSS-PLATFORM)
 // =========================================================================
 
-const APP_VERSION = '2.2.2';
+const APP_VERSION = '2.2.3';
 const GITHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/sansanxm/xas/main/version.json';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/sansanxm/xas/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/sansanxm/xas/releases';

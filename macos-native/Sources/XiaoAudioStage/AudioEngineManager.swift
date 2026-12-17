@@ -28,7 +28,27 @@ final class AudioEngineManager: ObservableObject {
     private final class NodeSlot {
         let origNode = AVAudioPlayerNode()
         let instNode = AVAudioPlayerNode()
+        let subMixer = AVAudioMixerNode()
+        let eqNode = AVAudioUnitEQ(numberOfBands: 8)
         var inUse = false
+
+        init() {
+            for (i, freq) in EQBands.frequencies.enumerated() {
+                let band = eqNode.bands[i]
+                if i == 0 {
+                    band.filterType = .lowShelf
+                } else if i == EQBands.frequencies.count - 1 {
+                    band.filterType = .highShelf
+                } else {
+                    band.filterType = .parametric
+                    band.bandwidth = 1.0
+                }
+                band.frequency = Float(freq)
+                band.gain = 0
+                band.bypass = false
+            }
+            eqNode.bypass = true
+        }
     }
 
     struct ActiveTrack {
@@ -99,13 +119,17 @@ final class AudioEngineManager: ObservableObject {
         let sr = hwFormat.sampleRate > 0 ? hwFormat.sampleRate : 44100.0
         self.mixerFormat = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 2)!
 
-        // Pre-attach and pre-connect 16 stereo node pairs to avoid any audio-graph stall when triggering
+        // Pre-attach and pre-connect 16 stereo node pairs -> subMixer -> 8-band EQ -> mainMixerNode
         for _ in 0..<16 {
             let slot = NodeSlot()
             engine.attach(slot.origNode)
             engine.attach(slot.instNode)
-            engine.connect(slot.origNode, to: engine.mainMixerNode, format: mixerFormat)
-            engine.connect(slot.instNode, to: engine.mainMixerNode, format: mixerFormat)
+            engine.attach(slot.subMixer)
+            engine.attach(slot.eqNode)
+            engine.connect(slot.origNode, to: slot.subMixer, format: mixerFormat)
+            engine.connect(slot.instNode, to: slot.subMixer, format: mixerFormat)
+            engine.connect(slot.subMixer, to: slot.eqNode, format: mixerFormat)
+            engine.connect(slot.eqNode, to: engine.mainMixerNode, format: mixerFormat)
             slots.append(slot)
         }
 
@@ -349,6 +373,8 @@ final class AudioEngineManager: ObservableObject {
         let targetVol = Float(cue.volume)
         let useKaraoke = cue.isKaraoke && instSegment != nil
         let shouldFade = applyFadeIn && cue.fadeIn > 0.05
+
+        applyEQ(gains: cue.eqGains, enabled: cue.eqEnabled, to: slot.eqNode)
 
         if shouldFade {
             slot.origNode.volume = 0
@@ -617,6 +643,21 @@ final class AudioEngineManager: ObservableObject {
         slot.origNode.volume = canKaraoke ? 0 : track.volume
         slot.instNode.volume = canKaraoke ? track.volume : 0
         activeTracks[id] = track
+    }
+
+    func updateTrackEQ(id: UUID, gains: [Double], enabled: Bool) {
+        guard let track = activeTracks[id] else { return }
+        let slot = slots[track.slotIndex]
+        applyEQ(gains: gains, enabled: enabled, to: slot.eqNode)
+    }
+
+    private func applyEQ(gains: [Double], enabled: Bool, to eqNode: AVAudioUnitEQ) {
+        let norm = EQBands.normalized(gains)
+        let hasNonZero = norm.contains { abs($0) > 0.05 }
+        eqNode.bypass = !enabled || !hasNonZero
+        for (i, val) in norm.enumerated() where i < eqNode.bands.count {
+            eqNode.bands[i].gain = Float(val)
+        }
     }
 
     func seekActiveTrack(to seconds: Double, cue: SoundCue) {
@@ -1007,6 +1048,7 @@ final class AudioEngineManager: ObservableObject {
         let slot = slots[track.slotIndex]
         slot.origNode.stop()
         slot.instNode.stop()
+        slot.eqNode.bypass = true
         slot.inUse = false
 
         playingIds.remove(id)

@@ -699,6 +699,8 @@ struct ContentView: View {
                 focusCoordinator.clearTextFocus()
                 store.clearSoundSelectionIfBackgroundTap()
             }
+            Divider()
+            TrackEQPanelView()
         }
     }
 
@@ -1287,6 +1289,15 @@ struct SoundPadCard: View {
 
                     Spacer(minLength: 2)
 
+                    if cue.hasCustomEQ {
+                        Text("EQ")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .padding(.horizontal, 4.5)
+                            .padding(.vertical, 2)
+                            .background(cue.swiftUIColor.opacity(0.18), in: Capsule())
+                            .foregroundStyle(cue.swiftUIColor)
+                    }
+
                     if cue.youtubeUrl != nil {
                         Text("YT")
                             .font(.system(size: 10, weight: .bold))
@@ -1481,6 +1492,15 @@ struct SoundListRow: View {
                 .frame(height: 22)
 
                 Spacer()
+
+                if cue.hasCustomEQ {
+                    Text("EQ")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(cue.swiftUIColor.opacity(0.18), in: Capsule())
+                        .foregroundStyle(cue.swiftUIColor)
+                }
 
                 if cue.youtubeUrl != nil {
                     Text("YT")

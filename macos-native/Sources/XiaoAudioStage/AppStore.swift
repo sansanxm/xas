@@ -679,6 +679,16 @@ final class AppStore: ObservableObject {
         let updated = sets[setIdx].sounds[sIdx]
         audio.updateTrackVolume(id: updated.id, volume: updated.volume)
         audio.setKaraokeMode(id: updated.id, enabled: updated.isKaraoke)
+        audio.updateTrackEQ(id: updated.id, gains: updated.eqGains, enabled: updated.eqEnabled)
+        saveSets()
+    }
+
+    func updateEQ(for soundId: UUID, _ mutate: (inout SoundCue) -> Void) {
+        guard let setIdx = activeSetIndex,
+              let sIdx = sets[setIdx].sounds.firstIndex(where: { $0.id == soundId }) else { return }
+        mutate(&sets[setIdx].sounds[sIdx])
+        let updated = sets[setIdx].sounds[sIdx]
+        audio.updateTrackEQ(id: updated.id, gains: updated.eqGains, enabled: updated.eqEnabled)
         saveSets()
     }
 

@@ -81,7 +81,10 @@ export async function saveSetToXAS(set, userSettings = {}, isSaveAs = false) {
         duration: sound.duration || 0,
         peaks: sound.peaks || [],
         color: sound.color || null,
-        audioBase64: audioBase64
+        audioBase64: audioBase64,
+        youtubeUrl: sound.youtubeUrl || null,
+        eqGains: Array.isArray(sound.eqGains) ? sound.eqGains.slice(0, 8) : [0, 0, 0, 0, 0, 0, 0, 0],
+        eqEnabled: sound.eqEnabled !== false
       });
     }
 
@@ -221,6 +224,10 @@ export async function openSetFromXAS(file, handle = null) {
         // Remove Base64 string from memory immediately
         delete snd.audioBase64;
       }
+      snd.eqGains = Array.isArray(snd.eqGains)
+        ? Array.from({ length: 8 }, (_, i) => Math.max(-12, Math.min(12, Number(snd.eqGains[i]) || 0)))
+        : [0, 0, 0, 0, 0, 0, 0, 0];
+      snd.eqEnabled = snd.eqEnabled !== false;
       unpackedSounds.push(snd);
     }
 

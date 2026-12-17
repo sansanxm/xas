@@ -97,6 +97,69 @@ enum AccentPreset: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum EQPreset: String, CaseIterable, Identifiable {
+    case flat
+    case live
+    case bass
+    case vocal
+    case mc
+    case custom
+
+    var id: String { rawValue }
+
+    static var selectablePresets: [EQPreset] { [.flat, .live, .bass, .vocal, .mc] }
+
+    func title(lang: AppLanguage) -> String {
+        switch self {
+        case .flat: return lang == .vi ? "Phẳng (Flat)" : "Flat"
+        case .live: return lang == .vi ? "Sân khấu" : "Live Stage"
+        case .bass: return lang == .vi ? "Tăng Bass" : "Bass Boost"
+        case .vocal: return lang == .vi ? "Sáng tiếng" : "Vocal Bright"
+        case .mc: return lang == .vi ? "MC / Nói" : "MC / Speech"
+        case .custom: return lang == .vi ? "Tuỳ chỉnh" : "Custom"
+        }
+    }
+
+    var gains: [Double] {
+        switch self {
+        case .flat: return [0, 0, 0, 0, 0, 0, 0, 0]
+        case .live: return [3.5, 2.0, -1.5, 0.0, 2.0, 3.0, 3.5, 2.0]
+        case .bass: return [6.5, 4.5, 1.5, 0.0, 0.5, 1.5, 2.0, 1.0]
+        case .vocal: return [-2.0, -1.0, 0.5, 2.5, 4.0, 4.5, 3.5, 2.0]
+        case .mc: return [-6.0, -3.0, 1.0, 3.5, 4.5, 3.0, 1.5, -1.0]
+        case .custom: return [0, 0, 0, 0, 0, 0, 0, 0]
+        }
+    }
+}
+
+enum EQBands {
+    static let frequencies: [Double] = [60, 150, 400, 1000, 2500, 5000, 10000, 16000]
+    static let shortLabels: [String] = ["60", "150", "400", "1k", "2.5k", "5k", "10k", "16k"]
+    static let defaultGains: [Double] = Array(repeating: 0.0, count: 8)
+    static let minGain: Double = -12.0
+    static let maxGain: Double = 12.0
+
+    static func normalized(_ raw: [Double]?) -> [Double] {
+        guard let raw else { return defaultGains }
+        var out = Array(repeating: 0.0, count: 8)
+        for i in 0..<min(8, raw.count) {
+            out[i] = max(minGain, min(maxGain, raw[i]))
+        }
+        return out
+    }
+
+    static func matchingPreset(for gains: [Double]) -> EQPreset {
+        let norm = normalized(gains)
+        for preset in EQPreset.selectablePresets {
+            let pGains = preset.gains
+            if zip(norm, pGains).allSatisfy({ abs($0 - $1) < 0.15 }) {
+                return preset
+            }
+        }
+        return .custom
+    }
+}
+
 struct SoundCue: Identifiable, Codable, Equatable {
     var id: UUID = UUID()
     var name: String
@@ -114,9 +177,11 @@ struct SoundCue: Identifiable, Codable, Equatable {
     var vocalsPath: String? = nil
     var isKaraoke: Bool = false
     var youtubeUrl: String? = nil
+    var eqGains: [Double] = EQBands.defaultGains
+    var eqEnabled: Bool = true
 
     enum CodingKeys: String, CodingKey {
-        case id, name, filePath, row, colorHex, playMode, fadeIn, fadeOut, volume, loop, duration, peaks, instrumentalPath, vocalsPath, isKaraoke, youtubeUrl
+        case id, name, filePath, row, colorHex, playMode, fadeIn, fadeOut, volume, loop, duration, peaks, instrumentalPath, vocalsPath, isKaraoke, youtubeUrl, eqGains, eqEnabled
     }
 
     init(
@@ -135,7 +200,9 @@ struct SoundCue: Identifiable, Codable, Equatable {
         instrumentalPath: String? = nil,
         vocalsPath: String? = nil,
         isKaraoke: Bool = false,
-        youtubeUrl: String? = nil
+        youtubeUrl: String? = nil,
+        eqGains: [Double] = EQBands.defaultGains,
+        eqEnabled: Bool = true
     ) {
         self.id = id
         self.name = name
@@ -153,6 +220,8 @@ struct SoundCue: Identifiable, Codable, Equatable {
         self.vocalsPath = vocalsPath
         self.isKaraoke = isKaraoke
         self.youtubeUrl = youtubeUrl
+        self.eqGains = EQBands.normalized(eqGains)
+        self.eqEnabled = eqEnabled
     }
 
     init(from decoder: Decoder) throws {
@@ -173,6 +242,12 @@ struct SoundCue: Identifiable, Codable, Equatable {
         vocalsPath = try c.decodeIfPresent(String.self, forKey: .vocalsPath)
         isKaraoke = try c.decodeIfPresent(Bool.self, forKey: .isKaraoke) ?? false
         youtubeUrl = try c.decodeIfPresent(String.self, forKey: .youtubeUrl)
+        eqGains = EQBands.normalized(try c.decodeIfPresent([Double].self, forKey: .eqGains))
+        eqEnabled = try c.decodeIfPresent(Bool.self, forKey: .eqEnabled) ?? true
+    }
+
+    var hasCustomEQ: Bool {
+        eqEnabled && eqGains.contains(where: { abs($0) > 0.05 })
     }
 
     var hasInstrumental: Bool {
@@ -249,6 +324,25 @@ struct UserSettings: Codable {
     var language: AppLanguage = .vi
     var masterVolume: Double = 1.0
     var customVocalDir: String = ""
+    var showEQPanel: Bool = true
+
+    enum CodingKeys: String, CodingKey {
+        case triggerMode, viewMode, theme, accent, language, masterVolume, customVocalDir, showEQPanel
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        triggerMode = try c.decodeIfPresent(TriggerMode.self, forKey: .triggerMode) ?? .doubleClick
+        viewMode = try c.decodeIfPresent(StageViewMode.self, forKey: .viewMode) ?? .grid
+        theme = try c.decodeIfPresent(AppTheme.self, forKey: .theme) ?? .system
+        accent = try c.decodeIfPresent(AccentPreset.self, forKey: .accent) ?? .purple
+        language = try c.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .vi
+        masterVolume = try c.decodeIfPresent(Double.self, forKey: .masterVolume) ?? 1.0
+        customVocalDir = try c.decodeIfPresent(String.self, forKey: .customVocalDir) ?? ""
+        showEQPanel = try c.decodeIfPresent(Bool.self, forKey: .showEQPanel) ?? true
+    }
 }
 
 struct KeyboardRows {

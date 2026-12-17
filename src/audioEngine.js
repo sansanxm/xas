@@ -280,7 +280,17 @@ class AudioEngine {
     if (instGain) {
       instGain.connect(masterSoundGain);
     }
-    masterSoundGain.connect(this.masterGain);
+
+    const eqFilters = this._createEQChain(sound);
+    if (eqFilters.length > 0) {
+      masterSoundGain.connect(eqFilters[0]);
+      for (let i = 0; i < eqFilters.length - 1; i++) {
+        eqFilters[i].connect(eqFilters[i + 1]);
+      }
+      eqFilters[eqFilters.length - 1].connect(this.masterGain);
+    } else {
+      masterSoundGain.connect(this.masterGain);
+    }
 
     const pendingOffset = this.pendingOffsets.get(sound.id) || 0;
     this.pendingOffsets.delete(sound.id);
@@ -296,6 +306,7 @@ class AudioEngine {
       instSource,
       instGain,
       masterSoundGain,
+      eqFilters,
       gainNode: masterSoundGain, // for backward compatibility with volume sliders
       isKaraoke: isKaraokeActive,
       startedAt: now,
@@ -616,7 +627,50 @@ class AudioEngine {
       if (play.originalGain) play.originalGain.disconnect();
       if (play.instGain) play.instGain.disconnect();
       if (play.masterSoundGain) play.masterSoundGain.disconnect();
+      if (Array.isArray(play.eqFilters)) {
+        for (const f of play.eqFilters) {
+          f.disconnect();
+        }
+      }
     } catch (e) { }
+  }
+
+  _createEQChain(sound) {
+    if (!this.ctx) return [];
+    const freqs = [60, 150, 400, 1000, 2500, 5000, 10000, 16000];
+    const gains = Array.isArray(sound.eqGains) ? sound.eqGains : [];
+    const enabled = sound.eqEnabled !== false;
+    const now = this.ctx.currentTime;
+    return freqs.map((freq, idx) => {
+      const filter = this.ctx.createBiquadFilter();
+      if (idx === 0) {
+        filter.type = 'lowshelf';
+        filter.Q.setValueAtTime(0.7, now);
+      } else if (idx === freqs.length - 1) {
+        filter.type = 'highshelf';
+        filter.Q.setValueAtTime(0.7, now);
+      } else {
+        filter.type = 'peaking';
+        filter.Q.setValueAtTime(1.4, now);
+      }
+      filter.frequency.setValueAtTime(freq, now);
+      const raw = typeof gains[idx] === 'number' ? gains[idx] : 0;
+      const clamped = enabled ? Math.max(-12, Math.min(12, raw)) : 0;
+      filter.gain.setValueAtTime(clamped, now);
+      return filter;
+    });
+  }
+
+  updateTrackEQ(soundId, eqGains, eqEnabled = true) {
+    const play = this.activePlays.get(soundId);
+    if (!play || !this.ctx || !Array.isArray(play.eqFilters)) return;
+    const now = this.ctx.currentTime;
+    const gains = Array.isArray(eqGains) ? eqGains : [];
+    play.eqFilters.forEach((filter, idx) => {
+      const raw = typeof gains[idx] === 'number' ? gains[idx] : 0;
+      const clamped = eqEnabled ? Math.max(-12, Math.min(12, raw)) : 0;
+      filter.gain.setTargetAtTime(clamped, now, 0.015);
+    });
   }
 
   /**

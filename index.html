@@ -285,7 +285,7 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
             <span data-i18n="sidebarSystemSettings">Cài đặt hệ thống</span>
           </button>
-          <div class="sidebar-copyright">© 2026 Xiao System • v2.2.2</div>
+          <div class="sidebar-copyright">© 2026 Xiao System • v2.2.3</div>
         </div>
 
         <div class="sidebar-footer">
@@ -301,30 +301,35 @@
           <div class="drop-message" data-i18n="dropOverlayMsg">Thả file âm thanh từ Finder / Explorer vào Hàng bạn muốn</div>
         </div>
 
-        <!-- Dynamic Expanding Rows Grid View -->
-        <div id="grid-view" class="stage-rows-container">
-          <!-- Dynamically populated with 4 Rows: Hàng 1 (1->0), Hàng 2 (Q->P), Hàng 3 (A->L), Hàng 4 (Z->M) -->
+        <div id="cues-scroll-area" class="cues-scroll-area">
+          <!-- Dynamic Expanding Rows Grid View -->
+          <div id="grid-view" class="stage-rows-container">
+            <!-- Dynamically populated with 4 Rows: Hàng 1 (1->0), Hàng 2 (Q->P), Hàng 3 (A->L), Hàng 4 (Z->M) -->
+          </div>
+
+          <!-- List View Container (Hidden by default) -->
+          <div id="list-view" class="cues-list-view" style="display: none;">
+            <table class="cues-table">
+              <thead>
+                <tr>
+                  <th style="width: 70px;" data-i18n="thRowKey">Hàng / Phím</th>
+                  <th style="width: 60px;" data-i18n="thStatus">Trạng thái</th>
+                  <th data-i18n="thTrack">Tên bài hát / Âm thanh</th>
+                  <th style="width: 150px;" data-i18n="thMode">Chế độ phát</th>
+                  <th style="width: 120px;" data-i18n="thFade">Fade In / Out</th>
+                  <th style="width: 100px;" data-i18n="thDuration">Thời lượng</th>
+                  <th style="width: 140px;" data-i18n="thActions">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="list-table-body">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
         </div>
 
-        <!-- List View Container (Hidden by default) -->
-        <div id="list-view" class="cues-list-view" style="display: none;">
-          <table class="cues-table">
-            <thead>
-              <tr>
-                <th style="width: 70px;" data-i18n="thRowKey">Hàng / Phím</th>
-                <th style="width: 60px;" data-i18n="thStatus">Trạng thái</th>
-                <th data-i18n="thTrack">Tên bài hát / Âm thanh</th>
-                <th style="width: 150px;" data-i18n="thMode">Chế độ phát</th>
-                <th style="width: 120px;" data-i18n="thFade">Fade In / Out</th>
-                <th style="width: 100px;" data-i18n="thDuration">Thời lượng</th>
-                <th style="width: 140px;" data-i18n="thActions">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody id="list-table-body">
-              <!-- Dynamically populated -->
-            </tbody>
-          </table>
-        </div>
+        <!-- Per-Track 8-Band EQ Console -->
+        <div id="track-eq-panel" class="track-eq-panel"></div>
       </section>
 
       <!-- Right Panel: Inspector Details (Liquid Frosted Glass Inspector) -->
