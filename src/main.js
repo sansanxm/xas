@@ -3725,7 +3725,7 @@ function escapeHtml(str) {
 // GITHUB AUTO-UPDATER & XIAO SYSTEM UTILITY MODALS (WINDOWS + CROSS-PLATFORM)
 // =========================================================================
 
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.2.1';
 const GITHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/sansanxm/xas/main/version.json';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/sansanxm/xas/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/sansanxm/xas/releases';

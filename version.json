@@ -1,7 +1,7 @@
 {
   "version": "2.2.0",
   "release_date": "2026-12-17",
-  "notes": "Phiên bản 2.2.0 — Cải tiến hiệu năng và trải nghiệm sân khấu.",
+  "notes": "Sửa triệt để lỗi tách Vocal AI (Karaoke) cho bài nhạc YouTube M4A và lọc cảnh báo PyTorch",
   "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.0/XiaoAudioStage_Mac.zip",
   "mac_sha256": "adbc41c21abc48df0de7c4908a7f1039880ce5230910543939aa7231a87f61c3",
   "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.0/Xiao Audio Stage_2.2.0_x64-setup.exe",

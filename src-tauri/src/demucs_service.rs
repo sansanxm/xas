@@ -134,7 +134,8 @@ pub async fn separate_vocals(audio_path: String, custom_dir: Option<String>) -> 
         cmd.arg(&script_path)
            .arg(&audio_path_clone)
            .arg(&target_dir_clone)
-           .arg("htdemucs");
+           .arg("htdemucs")
+           .env("PYTHONWARNINGS", "ignore");
 
         // Add static ffmpeg bin if present
         let ffmpeg_dir = PathBuf::from("/Volumes/MAC DATA/Study App/development/sound/Soundux/bin");
@@ -149,14 +150,8 @@ pub async fn separate_vocals(audio_path: String, custom_dir: Option<String>) -> 
             Err(e) => return Err(format!("Failed to execute Python AI worker: {}", e)),
         };
 
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            return Err(format!("Demucs worker failed: {} | {}", stderr, stdout));
-        }
-
         let stdout = String::from_utf8_lossy(&output.stdout);
-        // Find last JSON line from stdout
+        // Find last JSON line from stdout first
         let mut last_json = None;
         for line in stdout.lines().rev() {
             let trimmed = line.trim();
@@ -182,6 +177,18 @@ pub async fn separate_vocals(audio_path: String, custom_dir: Option<String>) -> 
             } else if let Some(err) = json_val.get("error").and_then(|v| v.as_str()) {
                 return Err(err.to_string());
             }
+        }
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let clean_err: String = stderr
+                .lines()
+                .filter(|l| !l.contains("UserWarning") && !l.contains("warnings.warn"))
+                .collect::<Vec<_>>()
+                .join("\n")
+                .trim()
+                .to_string();
+            return Err(format!("Demucs worker failed: {}", if clean_err.is_empty() { stderr.to_string() } else { clean_err }));
         }
 
         // Fallback: check if files exist in target dir

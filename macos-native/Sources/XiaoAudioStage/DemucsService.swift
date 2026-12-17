@@ -98,12 +98,20 @@ final class DemucsService: Sendable {
         guard let pythonBin = findPythonWorker() else { throw DemucsError.engineNotFound }
         guard let scriptPath = findWorkerScript() else { throw DemucsError.scriptNotFound }
 
-        // Copy to temp file with clean stem name so separate_worker.py names output <stem>_Instrument.wav
-        let ext = URL(fileURLWithPath: audioPath).pathExtension
+        // Ensure temp input is standard PCM WAV so torchaudio (soundfile backend) always decodes M4A/MP3/AAC cleanly
+        let ext = URL(fileURLWithPath: audioPath).pathExtension.lowercased()
         let tempDir = FileManager.default.temporaryDirectory
-        let tempInput = tempDir.appendingPathComponent("\(stem).\(ext.isEmpty ? "wav" : ext)")
+        let tempInput = tempDir.appendingPathComponent("\(stem).wav")
         try? FileManager.default.removeItem(at: tempInput)
-        try FileManager.default.copyItem(at: URL(fileURLWithPath: audioPath), to: tempInput)
+
+        if ext == "wav" {
+            try FileManager.default.copyItem(at: URL(fileURLWithPath: audioPath), to: tempInput)
+        } else {
+            try await Task.detached(priority: .userInitiated) {
+                let decoded = try AudioEngineManager.decodeAudio(filePath: audioPath, targetFormat: nil, computePeaks: false)
+                try AudioEngineManager.writeWAV(buffer: decoded.buffer, to: tempInput)
+            }.value
+        }
 
         defer {
             try? FileManager.default.removeItem(at: tempInput)
@@ -115,6 +123,7 @@ final class DemucsService: Sendable {
             process.arguments = [scriptPath, tempInput.path, targetDir, "htdemucs"]
 
             var env = ProcessInfo.processInfo.environment
+            env["PYTHONWARNINGS"] = "ignore"
             let ffmpegDir = "/Volumes/MAC DATA/Study App/development/sound/Soundux/bin"
             if FileManager.default.fileExists(atPath: ffmpegDir) {
                 let currentPath = env["PATH"] ?? "/usr/bin:/bin"
@@ -135,11 +144,7 @@ final class DemucsService: Sendable {
             let stdout = String(data: outData, encoding: .utf8) ?? ""
             let stderr = String(data: errData, encoding: .utf8) ?? ""
 
-            guard process.terminationStatus == 0 else {
-                throw DemucsError.processFailed(stderr.isEmpty ? stdout : stderr)
-            }
-
-            // Parse last JSON line
+            // Parse last JSON line first (captures structured {"error": ...} cleanly)
             for line in stdout.split(separator: "\n").reversed() {
                 let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
                 if trimmed.hasPrefix("{") && trimmed.hasSuffix("}"),
@@ -153,6 +158,15 @@ final class DemucsService: Sendable {
                         throw DemucsError.processFailed(errMsg)
                     }
                 }
+            }
+
+            guard process.terminationStatus == 0 else {
+                let cleanErr = stderr
+                    .components(separatedBy: .newlines)
+                    .filter { !$0.contains("UserWarning") && !$0.contains("warnings.warn") }
+                    .joined(separator: "\n")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                throw DemucsError.processFailed(cleanErr.isEmpty ? (stderr.isEmpty ? stdout : stderr) : cleanErr)
             }
 
             if FileManager.default.fileExists(atPath: instPrimary.path) {
