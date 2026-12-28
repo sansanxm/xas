@@ -84,6 +84,18 @@ body {
   margin-right: 6px;
 }
 
+.app-brand-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: contain;
+  background: #ffffff;
+  padding: 2px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  flex-shrink: 0;
+}
+
 .app-brand-dot {
   width: 9px;
   height: 9px;

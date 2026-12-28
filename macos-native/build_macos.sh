@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="${0:A:h}"
-VERSION="${1:-2.2.8}"
+VERSION="${1:-2.2.9}"
 ARCH_MODE="${2:-native}" # "native" | "universal"
 
 cd "$SCRIPT_DIR"
@@ -29,6 +29,9 @@ chmod +x "$APP_DIR/Contents/MacOS/XiaoAudioStage"
 
 if [[ -f "$SCRIPT_DIR/../src-tauri/icons/icon.icns" ]]; then
     cp "$SCRIPT_DIR/../src-tauri/icons/icon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
+fi
+if [[ -f "$SCRIPT_DIR/../src-tauri/icons/128x128@2x.png" ]]; then
+    cp "$SCRIPT_DIR/../src-tauri/icons/128x128@2x.png" "$APP_DIR/Contents/Resources/AppLogo.png"
 fi
 
 cat << EOF > "$APP_DIR/Contents/Info.plist"

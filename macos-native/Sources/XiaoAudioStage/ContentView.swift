@@ -493,8 +493,71 @@ struct ContentView: View {
 
     // MARK: - Sidebar (Event Sets)
 
+    private var appBrandLogoImage: NSImage? {
+        if let url = Bundle.main.url(forResource: "AppLogo", withExtension: "png"),
+           let img = NSImage(contentsOf: url) {
+            return img
+        }
+        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+           let img = NSImage(contentsOf: url) {
+            return img
+        }
+        return NSApp.applicationIconImage
+    }
+
+    private var sidebarBrandHeader: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.white)
+                    .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+                if let logo = appBrandLogoImage {
+                    Image(nsImage: logo)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .padding(3)
+                } else {
+                    Image(systemName: "music.note.house.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(store.settings.accent.color)
+                }
+            }
+            .frame(width: 34, height: 34)
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+            )
+
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text("Xiao Audio Stage")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Text(
+                    store.isLicensed
+                        ? (store.lang == .vi ? "Bản quyền Pro" : "Pro License")
+                        : (store.lang == .vi ? "Bản Miễn phí" : "Free Edition")
+                )
+                .font(.caption.weight(.medium))
+                .foregroundStyle(store.isLicensed ? .green : .secondary)
+                .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+    }
+
     private var sidebarView: some View {
         VStack(spacing: 0) {
+            sidebarBrandHeader
+            Divider()
+                .padding(.horizontal, 12)
+                .padding(.bottom, 2)
+
             List(selection: Binding(
                 get: { store.activeSetId },
                 set: { store.selectSet($0) }

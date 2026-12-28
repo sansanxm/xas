@@ -1,7 +1,7 @@
 {
   "version": "2.2.8",
   "release_date": "2026-12-17",
-  "notes": "Ẩn hoàn toàn cửa sổ dòng lệnh đen khi khởi động trên Windows & chỉnh gọn thanh menu",
+  "notes": "Thêm icon & tên ứng dụng Xiao Audio Stage ở góc trên bên trái tăng nhận diện thương hiệu cho macOS & Windows",
   "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.8/XiaoAudioStage_Mac.zip",
   "mac_sha256": "ebd057ef1e35bd2816515440d5d4b664ef6cf31a0b2add03c959e4aab455d767",
   "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.8/Xiao Audio Stage_2.2.8_x64-setup.exe",
