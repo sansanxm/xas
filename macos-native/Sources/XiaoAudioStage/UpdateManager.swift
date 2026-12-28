@@ -151,18 +151,31 @@ enum UpdateManager {
         req.setValue("XiaoAudioStage/\(currentVersion)", forHTTPHeaderField: "User-Agent")
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
 
+        var cachedManifest: UpdateManifest? = nil
         do {
             let (data, resp) = try await URLSession.shared.data(for: req)
             if let http = resp as? HTTPURLResponse, http.statusCode == 200 {
                 let manifest = try JSONDecoder().decode(UpdateManifest.self, from: data)
                 if !manifest.version.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    return manifest
+                    cachedManifest = manifest
+                    if isNewerThanCurrent(manifest.version) {
+                        return manifest
+                    }
                 }
             }
         } catch {
             // Fall through to GitHub Releases API fallback
         }
 
+        if let apiManifest = try? await fetchFromGitHubReleasesAPI() {
+            if let cm = cachedManifest, compareVersions(cm.version, apiManifest.version) >= 0 {
+                return cm
+            }
+            return apiManifest
+        }
+        if let cm = cachedManifest {
+            return cm
+        }
         return try await fetchFromGitHubReleasesAPI()
     }
 

@@ -4125,7 +4125,7 @@ function escapeHtml(str) {
 // GITHUB AUTO-UPDATER & XIAO SYSTEM UTILITY MODALS (WINDOWS + CROSS-PLATFORM)
 // =========================================================================
 
-const APP_VERSION = '2.2.9';
+const APP_VERSION = '2.2.10';
 const GITHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/sansanxm/xas/main/version.json';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/sansanxm/xas/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/sansanxm/xas/releases';
@@ -4144,6 +4144,7 @@ function compareSemver(a, b) {
 
 async function fetchGitHubUpdateManifest() {
   const bustUrl = `${GITHUB_MANIFEST_URL}?t=${Date.now()}`;
+  let cachedManifest = null;
   try {
     let rawText = null;
     try {
@@ -4154,7 +4155,12 @@ async function fetchGitHubUpdateManifest() {
     }
     if (rawText) {
       const parsed = JSON.parse(rawText);
-      if (parsed && parsed.version) return parsed;
+      if (parsed && parsed.version) {
+        cachedManifest = parsed;
+        if (compareSemver(parsed.version, APP_VERSION) > 0) {
+          return parsed;
+        }
+      }
     }
   } catch (e) {
     console.warn('version.json fetch fallback:', e);
@@ -4167,13 +4173,16 @@ async function fetchGitHubUpdateManifest() {
     const resp = await fetch(GITHUB_RELEASES_API, { cache: 'no-store' });
     if (resp.ok) apiText = await resp.text();
   }
-  if (!apiText) throw new Error('Không thể kết nối tới GitHub (sansanxm/xas).');
+  if (!apiText) {
+    if (cachedManifest) return cachedManifest;
+    throw new Error('Không thể kết nối tới GitHub (sansanxm/xas).');
+  }
 
   const rel = JSON.parse(apiText);
   const tag = String(rel.tag_name || '').replace(/^v/i, '').trim();
   const assets = Array.isArray(rel.assets) ? rel.assets : [];
   const winAsset = assets.find(a => /\.(exe|msi)$/i.test(a.name || ''));
-  return {
+  const apiManifest = {
     version: tag,
     release_date: rel.published_at ? String(rel.published_at).slice(0, 10) : '',
     notes: rel.body || '',
@@ -4181,6 +4190,10 @@ async function fetchGitHubUpdateManifest() {
     win_sha256: '',
     release_page_url: rel.html_url || GITHUB_RELEASES_PAGE
   };
+  if (cachedManifest && compareSemver(cachedManifest.version, apiManifest.version) >= 0) {
+    return cachedManifest;
+  }
+  return apiManifest;
 }
 
 let latestUpdateManifest = null;

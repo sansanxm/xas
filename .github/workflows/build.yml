@@ -106,13 +106,14 @@ jobs:
               notes = f"Phiên bản {ver} — Cải tiến hiệu năng và trải nghiệm sân khấu."
 
           base = f"https://github.com/{repo}/releases/download/{tag}"
+          win_asset_name = win_exe.name.replace(" ", ".") if win_exe else ""
           manifest = {
               "version": ver,
               "release_date": today,
               "notes": notes,
               "mac_zip_url": f"{base}/{mac_zip.name}" if mac_zip.exists() else "",
               "mac_sha256": sha256(mac_zip),
-              "win_setup_url": f"{base}/{win_exe.name}" if win_exe else "",
+              "win_setup_url": f"{base}/{win_asset_name}" if win_asset_name else "",
               "win_sha256": sha256(win_exe),
               "release_page_url": f"https://github.com/{repo}/releases/tag/{tag}"
           }
