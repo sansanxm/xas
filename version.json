@@ -1,10 +1,10 @@
 {
-  "version": "2.2.9",
+  "version": "2.2.10",
   "release_date": "2026-12-28",
   "notes": "Kiểm tra cập nhật tức thì qua GitHub Releases API (bỏ qua trễ cache CDN) & chuẩn hóa URL bộ cài Windows + Icon thương hiệu",
-  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.9/XiaoAudioStage_Mac.zip",
-  "mac_sha256": "153250c246a00de9475dd225a533fbe5a3a65a0a3114ee9e2d848db6f4bbe5a6",
-  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.9/Xiao Audio Stage_2.2.9_x64-setup.exe",
-  "win_sha256": "9859cf1b97ad042279f4bd006fda5f662ce96bcf6bf5315f19127f218d7cc042",
-  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.2.9"
+  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.10/XiaoAudioStage_Mac.zip",
+  "mac_sha256": "686a06964db6748ca95216b094706a080c7c2c4cc1648c8b560f0cf8a50dd20d",
+  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.10/Xiao.Audio.Stage_2.2.10_x64-setup.exe",
+  "win_sha256": "300272aeaf5aba0dc9700d02a88679c33823b9ee5a47ebd41c87c928f3a97d00",
+  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.2.10"
 }
