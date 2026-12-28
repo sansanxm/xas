@@ -1,10 +1,10 @@
 {
-  "version": "2.2.8",
-  "release_date": "2026-12-17",
+  "version": "2.2.9",
+  "release_date": "2026-12-28",
   "notes": "Thêm icon & tên ứng dụng Xiao Audio Stage ở góc trên bên trái tăng nhận diện thương hiệu cho macOS & Windows",
-  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.8/XiaoAudioStage_Mac.zip",
-  "mac_sha256": "ebd057ef1e35bd2816515440d5d4b664ef6cf31a0b2add03c959e4aab455d767",
-  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.8/Xiao Audio Stage_2.2.8_x64-setup.exe",
-  "win_sha256": "b10fba0248e9b49d1a63700fd6ca324a8d780597ed9d4b3a0a294c6ed51705d9",
-  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.2.8"
+  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.9/XiaoAudioStage_Mac.zip",
+  "mac_sha256": "153250c246a00de9475dd225a533fbe5a3a65a0a3114ee9e2d848db6f4bbe5a6",
+  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.9/Xiao Audio Stage_2.2.9_x64-setup.exe",
+  "win_sha256": "9859cf1b97ad042279f4bd006fda5f662ce96bcf6bf5315f19127f218d7cc042",
+  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.2.9"
 }
