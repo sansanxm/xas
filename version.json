@@ -1,10 +1,10 @@
 {
-  "version": "2.2.10",
-  "release_date": "2026-12-28",
+  "version": "2.2.11",
+  "release_date": "2026-12-30",
   "notes": "Sửa lỗi các thẻ bài nhạc bị đè lên nhau khi thu nhỏ cửa sổ: tự động scale kích thước thẻ và xuống hàng gọn gàng trên macOS & Windows",
-  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.10/XiaoAudioStage_Mac.zip",
-  "mac_sha256": "686a06964db6748ca95216b094706a080c7c2c4cc1648c8b560f0cf8a50dd20d",
-  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.10/Xiao.Audio.Stage_2.2.10_x64-setup.exe",
-  "win_sha256": "300272aeaf5aba0dc9700d02a88679c33823b9ee5a47ebd41c87c928f3a97d00",
-  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.2.10"
+  "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.11/XiaoAudioStage_Mac.zip",
+  "mac_sha256": "37a7805b89f35ccdb1792907889eb25d1406d81a9296109dcb98b9988cd059a6",
+  "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.11/Xiao.Audio.Stage_2.2.11_x64-setup.exe",
+  "win_sha256": "4402c5b85a3657ec6a65cdaa5824c39b28984c405ac213e55edb54dd9ce8c766",
+  "release_page_url": "https://github.com/sansanxm/xas/releases/tag/v2.2.11"
 }
