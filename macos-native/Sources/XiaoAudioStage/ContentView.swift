@@ -751,13 +751,16 @@ struct ContentView: View {
         VStack(spacing: 0) {
             nowPlayingBar
             Divider()
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    ForEach(0..<4, id: \.self) { rowIdx in
-                        rowSection(rowIdx)
+            GeometryReader { geo in
+                let rowAvailableWidth = max(240, geo.size.width - 38)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 18) {
+                        ForEach(0..<4, id: \.self) { rowIdx in
+                            rowSection(rowIdx, availableWidth: rowAvailableWidth)
+                        }
                     }
+                    .padding(18)
                 }
-                .padding(18)
             }
             .background(Color(nsColor: .windowBackgroundColor))
             .contentShape(Rectangle())
@@ -796,7 +799,7 @@ struct ContentView: View {
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                 }
-                .frame(width: 170, alignment: .leading)
+                .frame(minWidth: 100, idealWidth: 170, maxWidth: 170, alignment: .leading)
             }
 
             NowPlayingScrubberCluster(
@@ -846,10 +849,10 @@ struct ContentView: View {
         .background(.bar)
     }
 
-    // MARK: - Keyboard Row Section (Single Row Horizontal Scaling)
+    // MARK: - Keyboard Row Section (Responsive Scaling + Auto-Wrap)
 
     @ViewBuilder
-    private func rowSection(_ rowIdx: Int) -> some View {
+    private func rowSection(_ rowIdx: Int, availableWidth: CGFloat) -> some View {
         let cues = store.soundsInRow(rowIdx)
         let isRowLocked = store.isRowLocked(rowIdx)
 
@@ -956,11 +959,23 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
             } else if store.settings.viewMode == .grid {
-                // Single-line HStack: scales cards evenly within the row, never wraps down!
-                HStack(spacing: 8) {
+                let hasFreeLockCard = (rowIdx == 0 && !store.isLicensed)
+                let totalSlots = max(1, cues.count + (hasFreeLockCard ? 1 : 0))
+                let spacing: CGFloat = availableWidth < 600 ? 6 : 8
+                let minCardWidth: CGFloat = 82
+                let maxColsFit = max(1, Int((availableWidth + spacing) / (minCardWidth + spacing)))
+                let columnsCount = min(totalSlots, maxColsFit)
+                let cardWidth = max(minCardWidth, (availableWidth - CGFloat(max(0, columnsCount - 1)) * spacing) / CGFloat(columnsCount))
+                let yieldMagnitude: CGFloat = (columnsCount >= totalSlots && cardWidth >= 100) ? 14 : 6
+                let gridColumns = Array(
+                    repeating: GridItem(.flexible(minimum: 0, maximum: .infinity), spacing: spacing, alignment: .top),
+                    count: columnsCount
+                )
+
+                LazyVGrid(columns: gridColumns, alignment: .leading, spacing: spacing) {
                     ForEach(Array(cues.enumerated()), id: \.element.id) { colIdx, cue in
                         let cueLocked = !store.isSoundUnlocked(cue)
-                        let yieldInfo = computeYieldEffect(forRowCues: cues, colIdx: colIdx, cueId: cue.id)
+                        let yieldInfo = computeYieldEffect(forRowCues: cues, colIdx: colIdx, cueId: cue.id, shiftAmount: yieldMagnitude)
                         SoundPadCard(
                             cue: cue,
                             keyLabel: KeyboardRows.keyLabel(row: rowIdx, index: colIdx),
@@ -969,6 +984,7 @@ struct ContentView: View {
                             isPaused: audio.pausedIds.contains(cue.id),
                             isSeparating: store.separatingIds.contains(cue.id),
                             isLocked: cueLocked,
+                            cardWidth: cardWidth,
                             isBeingDragged: store.draggingCueId == cue.id,
                             yieldOffsetX: yieldInfo.offsetX,
                             insertIndicatorSide: yieldInfo.indicatorSide,
@@ -1001,10 +1017,9 @@ struct ContentView: View {
                                 store.moveSound(id: draggedId, toRow: rowIdx, ontoTargetId: cue.id)
                             }
                         )
-                        .frame(minWidth: 0, maxWidth: .infinity)
                     }
 
-                    if rowIdx == 0 && !store.isLicensed {
+                    if hasFreeLockCard {
                         Button {
                             store.openLicenseModal()
                         } label: {
@@ -1015,11 +1030,17 @@ struct ContentView: View {
                                 Text(store.lang == .vi ? "Ô 4–10 bị khóa" : "Slots 4–10 Locked")
                                     .font(.subheadline.weight(.bold))
                                     .foregroundStyle(.primary)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.center)
                                 Text(store.lang == .vi ? "Kích hoạt Pro để mở" : "Activate Pro to unlock")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.center)
                             }
-                            .frame(width: 140, height: 118)
+                            .padding(.horizontal, 6)
+                            .frame(minWidth: 0, maxWidth: .infinity)
+                            .frame(height: cardWidth < 88 ? 114 : 124)
                             .background(
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .fill(Color.orange.opacity(0.06))
@@ -1094,7 +1115,7 @@ struct ContentView: View {
         }
     }
 
-    private func computeYieldEffect(forRowCues cues: [SoundCue], colIdx: Int, cueId: UUID) -> (offsetX: CGFloat, indicatorSide: Int) {
+    private func computeYieldEffect(forRowCues cues: [SoundCue], colIdx: Int, cueId: UUID, shiftAmount: CGFloat = 14) -> (offsetX: CGFloat, indicatorSide: Int) {
         guard let dragId = store.draggingCueId,
               let hoverId = store.dragHoverCueId,
               dragId != hoverId,
@@ -1105,17 +1126,17 @@ struct ContentView: View {
         if let srcIdx = cues.firstIndex(where: { $0.id == dragId }) {
             // Dragging inside the same row
             if srcIdx < hoverIdx {
-                let offset: CGFloat = (colIdx > srcIdx && colIdx <= hoverIdx) ? -14 : 0
+                let offset: CGFloat = (colIdx > srcIdx && colIdx <= hoverIdx) ? -shiftAmount : 0
                 let side = (colIdx == hoverIdx) ? 1 : 0 // right edge of target
                 return (offset, side)
             } else {
-                let offset: CGFloat = (colIdx >= hoverIdx && colIdx < srcIdx) ? 14 : 0
+                let offset: CGFloat = (colIdx >= hoverIdx && colIdx < srcIdx) ? shiftAmount : 0
                 let side = (colIdx == hoverIdx) ? -1 : 0 // left edge of target
                 return (offset, side)
             }
         } else {
             // Dragging from another row into this row
-            let offset: CGFloat = colIdx >= hoverIdx ? 14 : 0
+            let offset: CGFloat = colIdx >= hoverIdx ? shiftAmount : 0
             let side = (colIdx == hoverIdx) ? -1 : 0
             return (offset, side)
         }
@@ -1305,6 +1326,7 @@ struct SoundPadCard: View {
     let isPaused: Bool
     let isSeparating: Bool
     let isLocked: Bool
+    var cardWidth: CGFloat = 120
     var isBeingDragged: Bool = false
     var yieldOffsetX: CGFloat = 0
     var insertIndicatorSide: Int = 0 // -1 = left, +1 = right, 0 = none
@@ -1323,7 +1345,97 @@ struct SoundPadCard: View {
     @State private var isHovered = false
     @State private var isDropTargeted = false
 
+    private var hasStatusBadges: Bool {
+        cue.hasCustomEQ || cue.youtubeUrl != nil || isSeparating || cue.hasInstrumental || cue.loop
+    }
+
+    @ViewBuilder
+    private func badgePillStrip(compact: Bool) -> some View {
+        let eqSize: CGFloat = compact ? 8.5 : 9.5
+        let ytSize: CGFloat = compact ? 8.5 : 10
+        let beatSize: CGFloat = compact ? 8.5 : 10.5
+        let hPad: CGFloat = compact ? 3.5 : 5
+        let vPad: CGFloat = compact ? 1.5 : 2
+
+        HStack(spacing: compact ? 2 : 3) {
+            if cue.hasCustomEQ {
+                Text("EQ")
+                    .font(.system(size: eqSize, weight: .bold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, compact ? 3.5 : 4.5)
+                    .padding(.vertical, vPad)
+                    .background(cue.swiftUIColor.opacity(0.18), in: Capsule())
+                    .foregroundStyle(cue.swiftUIColor)
+            }
+
+            if cue.youtubeUrl != nil {
+                Text("YT")
+                    .font(.system(size: ytSize, weight: .bold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, hPad)
+                    .padding(.vertical, vPad)
+                    .background(Color.red.opacity(0.18), in: Capsule())
+                    .foregroundStyle(.red)
+            }
+
+            if isSeparating {
+                ProgressView()
+                    .controlSize(.mini)
+            } else if cue.hasInstrumental {
+                Text(compact ? (cue.isKaraoke ? "KR" : "BT") : (cue.isKaraoke ? "KAO" : "BEAT"))
+                    .font(.system(size: beatSize, weight: .bold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, hPad)
+                    .padding(.vertical, vPad)
+                    .background(
+                        (cue.isKaraoke ? Color.purple : Color.green).opacity(0.2),
+                        in: Capsule()
+                    )
+                    .foregroundStyle(cue.isKaraoke ? .purple : .green)
+            }
+
+            if cue.loop {
+                Image(systemName: "repeat")
+                    .font(.system(size: compact ? 9.5 : 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: true)
+    }
+
+    @ViewBuilder
+    private var compactBadgeDots: some View {
+        HStack(spacing: 3) {
+            if cue.hasCustomEQ {
+                Circle().fill(cue.swiftUIColor).frame(width: 6, height: 6)
+            }
+            if cue.youtubeUrl != nil {
+                Circle().fill(Color.red).frame(width: 6, height: 6)
+            }
+            if isSeparating {
+                ProgressView().controlSize(.mini)
+            } else if cue.hasInstrumental {
+                Circle().fill(cue.isKaraoke ? Color.purple : Color.green).frame(width: 6, height: 6)
+            }
+            if cue.loop {
+                Image(systemName: "repeat")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: true)
+    }
+
     var body: some View {
+        let isCompact = cardWidth < 108
+        let isUltraCompact = cardWidth < 88
+        let innerPadding: CGFloat = isUltraCompact ? 7 : (isCompact ? 8 : 10)
+        let keySize: CGFloat = isUltraCompact ? 20 : (isCompact ? 21 : 23)
+        let cardHeight: CGFloat = isUltraCompact ? 114 : 124
+
         ZStack(alignment: .leading) {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color(nsColor: .controlBackgroundColor))
@@ -1339,66 +1451,39 @@ struct SoundPadCard: View {
                 )
             }
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: isUltraCompact ? 5 : 6) {
                 HStack(spacing: 4) {
                     if let key = keyLabel {
                         Text(key)
-                            .font(.system(size: 12.5, weight: .bold, design: .rounded))
-                            .frame(width: 23, height: 23)
+                            .font(.system(size: isUltraCompact ? 11.5 : 12.5, weight: .bold, design: .rounded))
+                            .frame(width: keySize, height: keySize)
                             .background(
                                 (isPlaying || isSelected) ? cue.swiftUIColor : Color.primary.opacity(0.08),
                                 in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                             )
                             .foregroundStyle((isPlaying || isSelected) ? .white : .primary)
+                            .layoutPriority(2)
                     }
 
-                    Spacer(minLength: 2)
-
-                    if cue.hasCustomEQ {
-                        Text("EQ")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .padding(.horizontal, 4.5)
-                            .padding(.vertical, 2)
-                            .background(cue.swiftUIColor.opacity(0.18), in: Capsule())
-                            .foregroundStyle(cue.swiftUIColor)
-                    }
-
-                    if cue.youtubeUrl != nil {
-                        Text("YT")
-                            .font(.system(size: 10, weight: .bold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Color.red.opacity(0.18), in: Capsule())
-                            .foregroundStyle(.red)
-                    }
-
-                    if isSeparating {
-                        ProgressView()
-                            .controlSize(.mini)
-                    } else if cue.hasInstrumental {
-                        Text(cue.isKaraoke ? "KAO" : "BEAT")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(
-                                (cue.isKaraoke ? Color.purple : Color.green).opacity(0.2),
-                                in: Capsule()
-                            )
-                            .foregroundStyle(cue.isKaraoke ? .purple : .green)
-                    }
-
-                    if cue.loop {
-                        Image(systemName: "repeat")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                    if hasStatusBadges {
+                        ViewThatFits(in: .horizontal) {
+                            badgePillStrip(compact: false)
+                            badgePillStrip(compact: true)
+                            compactBadgeDots
+                        }
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
+                    } else {
+                        Spacer(minLength: 0)
                     }
                 }
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .frame(height: keySize)
 
                 Text(cue.name)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.system(size: isUltraCompact ? 12 : (isCompact ? 12.5 : 13.5), weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 
                 Group {
                     if isPlaying || isPaused {
@@ -1413,21 +1498,27 @@ struct SoundPadCard: View {
                             .equatable()
                     }
                 }
-                .frame(height: 28)
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .frame(height: isUltraCompact ? 24 : 28)
 
-                HStack(spacing: 4) {
+                HStack(spacing: 3) {
                     Text(cue.playMode.shortLabel)
-                        .font(.system(size: 10.5, weight: .bold))
+                        .font(.system(size: isUltraCompact ? 9.5 : 10.5, weight: .bold))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                     Spacer(minLength: 2)
                     Text(formatTime(cue.duration))
-                        .font(.system(size: 11.5, design: .monospaced))
+                        .font(.system(size: isUltraCompact ? 10 : 11.5, design: .monospaced))
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .layoutPriority(1)
                 }
+                .frame(minWidth: 0, maxWidth: .infinity)
             }
-            .padding(10)
+            .padding(innerPadding)
 
             // Instant AppKit mouseDown + drag-reorder layer
             InstantClickOverlay(
@@ -1455,7 +1546,9 @@ struct SoundPadCard: View {
                     .allowsHitTesting(false)
             }
         }
-        .frame(height: 124)
+        .frame(minWidth: 0, maxWidth: .infinity)
+        .frame(height: cardHeight)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(
@@ -1467,9 +1560,9 @@ struct SoundPadCard: View {
             if insertIndicatorSide != 0 {
                 Capsule()
                     .fill(Color.accentColor)
-                    .frame(width: 4, height: 94)
+                    .frame(width: 4, height: cardHeight - 28)
                     .shadow(color: Color.accentColor.opacity(0.55), radius: 5)
-                    .offset(x: insertIndicatorSide > 0 ? 6 : -6)
+                    .offset(x: insertIndicatorSide > 0 ? 5 : -5)
             }
         }
         .shadow(color: isPlaying ? cue.swiftUIColor.opacity(0.18) : .clear, radius: isPlaying ? 5 : 0, y: 1)

@@ -1322,9 +1322,10 @@ input[type="range"] {
   color: #EF4444;
 }
 
-/* Track holding the sound tiles: macOS Native Single-Line Stretching */
+/* Track holding the sound tiles: Responsive Grid (1 row on wide screen, auto-wraps neatly when shrunk) */
 .stage-row-track {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
   gap: 8px;
   width: 100%;
   align-items: stretch;
@@ -1333,8 +1334,8 @@ input[type="range"] {
 
 /* SOUND TILE - MACOS NATIVE SOUNDPAD CARD */
 .sound-tile {
-  flex: 1 1 0;
   min-width: 0;
+  width: 100%;
   height: 124px;
   background: color-mix(in srgb, var(--tile-custom-color, #8B5CF6) 7%, #FFFFFF);
   border: 1px solid rgba(0, 0, 0, 0.08) !important;
@@ -1549,7 +1550,8 @@ input[type="range"] {
 
 /* Empty Row Drop Zone (macOS Native Compact Dashed Slot) */
 .stage-row-empty-dropzone {
-  flex: 1;
+  grid-column: 1 / -1;
+  width: 100%;
   min-height: 64px;
   border: 1px dashed rgba(0, 0, 0, 0.16) !important;
   border-radius: 12px;
@@ -3634,8 +3636,9 @@ body.dark-mode .set-rename-input {
 }
 
 .stage-slot-locked-card {
-  flex: 0 0 155px;
-  min-height: 114px;
+  min-width: 0;
+  width: 100%;
+  min-height: 124px;
   border-radius: 12px;
   border: 1.5px dashed rgba(245, 158, 11, 0.45);
   background: rgba(245, 158, 11, 0.06);

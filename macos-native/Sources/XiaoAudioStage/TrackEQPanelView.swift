@@ -70,7 +70,7 @@ struct TrackEQPanelView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .frame(maxWidth: 190, alignment: .leading)
+                    .frame(minWidth: 60, maxWidth: 180, alignment: .leading)
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
@@ -82,42 +82,49 @@ struct TrackEQPanelView: View {
                     .lineLimit(1)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 4)
 
             if store.settings.showEQPanel, let cue {
-                HStack(spacing: 4) {
-                    ForEach(EQPreset.selectablePresets) { preset in
-                        let selected = activePreset == preset
-                        Button {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                                store.updateEQ(for: cue.id) {
-                                    $0.eqGains = preset.gains
-                                    $0.eqEnabled = true
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(EQPreset.selectablePresets) { preset in
+                            let selected = activePreset == preset
+                            Button {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                                    store.updateEQ(for: cue.id) {
+                                        $0.eqGains = preset.gains
+                                        $0.eqEnabled = true
+                                    }
                                 }
+                            } label: {
+                                Text(preset.title(lang: store.lang))
+                                    .font(.system(size: 11, weight: selected ? .bold : .medium))
+                                    .lineLimit(1)
+                                    .fixedSize()
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3.5)
+                                    .background(
+                                        selected ? cue.swiftUIColor.opacity(0.22) : Color.primary.opacity(0.06),
+                                        in: Capsule()
+                                    )
+                                    .foregroundStyle(selected ? cue.swiftUIColor : .secondary)
                             }
-                        } label: {
-                            Text(preset.title(lang: store.lang))
-                                .font(.system(size: 11, weight: selected ? .bold : .medium))
+                            .buttonStyle(.plain)
+                        }
+
+                        if activePreset == .custom {
+                            Text(EQPreset.custom.title(lang: store.lang))
+                                .font(.system(size: 11, weight: .bold))
+                                .lineLimit(1)
+                                .fixedSize()
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3.5)
-                                .background(
-                                    selected ? cue.swiftUIColor.opacity(0.22) : Color.primary.opacity(0.06),
-                                    in: Capsule()
-                                )
-                                .foregroundStyle(selected ? cue.swiftUIColor : .secondary)
+                                .background(cue.swiftUIColor.opacity(0.15), in: Capsule())
+                                .foregroundStyle(cue.swiftUIColor)
                         }
-                        .buttonStyle(.plain)
-                    }
-
-                    if activePreset == .custom {
-                        Text(EQPreset.custom.title(lang: store.lang))
-                            .font(.system(size: 11, weight: .bold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3.5)
-                            .background(cue.swiftUIColor.opacity(0.15), in: Capsule())
-                            .foregroundStyle(cue.swiftUIColor)
                     }
                 }
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
 
                 Divider()
                     .frame(height: 14)
@@ -133,6 +140,8 @@ struct TrackEQPanelView: View {
                             .frame(width: 6, height: 6)
                         Text(eqEnabled ? (store.lang == .vi ? "Đang bật" : "Active") : "Bypass")
                             .font(.system(size: 11, weight: .bold))
+                            .lineLimit(1)
+                            .fixedSize()
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3.5)

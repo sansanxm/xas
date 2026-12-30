@@ -1,7 +1,7 @@
 {
   "version": "2.2.10",
   "release_date": "2026-12-28",
-  "notes": "Kiểm tra cập nhật tức thì qua GitHub Releases API (bỏ qua trễ cache CDN) & chuẩn hóa URL bộ cài Windows + Icon thương hiệu",
+  "notes": "Sửa lỗi các thẻ bài nhạc bị đè lên nhau khi thu nhỏ cửa sổ: tự động scale kích thước thẻ và xuống hàng gọn gàng trên macOS & Windows",
   "mac_zip_url": "https://github.com/sansanxm/xas/releases/download/v2.2.10/XiaoAudioStage_Mac.zip",
   "mac_sha256": "686a06964db6748ca95216b094706a080c7c2c4cc1648c8b560f0cf8a50dd20d",
   "win_setup_url": "https://github.com/sansanxm/xas/releases/download/v2.2.10/Xiao.Audio.Stage_2.2.10_x64-setup.exe",
